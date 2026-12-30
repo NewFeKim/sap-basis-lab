@@ -2,7 +2,7 @@
    AP 서버 가상 파일시스템
 ─────────────────────────────────────────── */
 const FS_AP={
-  '/':['usr','sapmnt','tmp','var','etc','home','proc','dev'],
+  '/':['usr','sapmnt','tmp','var','etc','home','root','proc','dev'],
   '/usr':['sap','bin','local','lib'],
   '/usr/sap':[SID,'hostctrl','trans'],
   '/usr/sap/S4H':['D00','SYS','ASCS01'],
@@ -22,22 +22,30 @@ const FS_AP={
   '/usr/sap/trans/log':['SLOG.log','ALOG20260507.log','ALOG20260508.log'],
   '/sapmnt':[SID],
   '/sapmnt/S4H':['global','profile','exe'],
-  '/home':['s4hadm','root'],
+  '/home':['s4hadm'],
   '/home/s4hadm':['.bash_profile','.sapenv_s4happ01.sh','sap_trans_check.sh'],
-  '/home/root':['.bash_profile','.bashrc'],
+  '/root':['.bash_profile','.bashrc'],
   '/tmp':['sapinst_instdir','hsperfdata_s4hadm'],
   '/var':['log','run'],
   '/var/log':['messages','secure','zypper.log','sap'],
   '/var/log/sap':['sec_audit_20260507','sec_audit_20260508'],
   '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf','init.d'],
   '/etc/init.d':['sapinit','sapstartsrv_S4H_00'],
+  // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
+  '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
+  '/usr/sap/S4H/D00/data':[], '/usr/sap/S4H/SYS/exe':[], '/usr/sap/S4H/SYS/global/security':[],
+  '/usr/sap/S4H/ASCS01/exe':[], '/usr/sap/hostctrl/exe':[], '/usr/sap/hostctrl/work':[],
+  '/usr/sap/trans/tmp':[], '/usr/sap/trans/buffer':['S4H'], '/usr/sap/trans/actlog':[],
+  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':[],
+  '/sapmnt/S4H/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
+  '/tmp/sapinst_instdir':[], '/tmp/hsperfdata_s4hadm':[], '/var/run':[], '/etc/sysconfig':[],
 };
 
 /* ───────────────────────────────────────────
    AP 서버 파일 내용
 ─────────────────────────────────────────── */
 const FILES_AP={
-  '/usr/sap/S4H/D00/work/dev_w0':`trc file: "dev_w0", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_w0':`trc file: "dev_w0", trc level: 1, release: "793"
 *  ACTIVE TRACE LEVEL           1
 *  ACTIVE TRACE COMPONENTS      all
 
@@ -56,12 +64,12 @@ M  ERROR => DpWPCheck: wp 2 (dia) not responding (PID 28474)
 M  Wed May 07 09:41:10 2026
 M  DpHdlDeadWp: wp 2 restarted (new PID: 28511)`,
 
-  '/usr/sap/S4H/D00/work/dev_disp':`trc file: "dev_disp", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_disp':`trc file: "dev_disp", trc level: 1, release: "793"
 DpISetVBufLockTimeout: TIMEOUT = 5000
 *  Wed May 07 09:14:20 2026
 *  SAP Dispatcher - Start
-*  kernel release                753
-*  kernel make variant           753_REL
+*  kernel release                793
+*  kernel make variant           793_REL
 *  compiled on                   Linux GNU SLES-15 x86_64
 *  compilation mode              UNICODE
 *  compile time                  Feb 14 2026 12:33:22
@@ -69,14 +77,14 @@ DpISetVBufLockTimeout: TIMEOUT = 5000
 *  nr of app server processes    6 DIA + 3 BTC + 2 SPO + 1 UPD + 1 UPD2
 DpStartStopRecord: disp start finished`,
 
-  '/usr/sap/S4H/D00/work/dev_icm':`trc file: "dev_icm", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_icm':`trc file: "dev_icm", trc level: 1, release: "793"
 [Thr 140411026644736] Wed May 07 09:14:21 2026
 [Thr 140411026644736] IcmListenThreadMain: started
 [Thr 140411026644736] NiBufListen: TCP port 8000 (HTTP) on s4happ01 (10.10.1.51)
 [Thr 140411026644736] NiBufListen: TCP port 44300 (HTTPS) on s4happ01
 [Thr 140411026644736] ICM started successfully`,
 
-  '/usr/sap/S4H/D00/work/dev_ms':`trc file: "dev_ms", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_ms':`trc file: "dev_ms", trc level: 1, release: "793"
 MsIInitClientSlot: init slot table (maxServers=1000)
 MsSrv2Name: server s4happ01_S4H_00, type AP
 MsRegistrationOk: server s4happ01_S4H_00 registered OK`,
@@ -120,7 +128,14 @@ dbs/hdb/schema = SAPABAP1`,
   '/etc/hosts':`127.0.0.1   localhost
 10.10.1.51  s4happ01 s4happ01.corp.com
 10.10.1.52  s4hdb01  s4hdb01.corp.com
-10.10.1.53  s4happ02 s4happ02.corp.com`,
+10.10.1.53  s4happ02 s4happ02.corp.com
+10.10.1.54  s4hdb02  s4hdb02.corp.com`,
+
+  '/etc/hostname':`s4happ01`,
+
+  '/etc/passwd':`root:x:0:0:root:/root:/bin/bash
+sapadm:x:1003:1000:SAP System Administrator:/home/sapadm:/bin/false
+s4hadm:x:1001:1000:SAP System Administrator:/home/s4hadm:/bin/bash`,
 
   '/etc/fstab':`/dev/sda1  /              ext4  defaults          1 1
 /dev/sda3  /usr/sap       xfs   defaults,noatime  0 0
@@ -228,6 +243,34 @@ nameserver 10.10.1.2`,
 May  7 09:14:18 s4happ01 sapstartsrv: starting SAP instance S4H D00
 May  7 09:14:22 s4happ01 kernel: NFS: server s4hdb01 not responding
 May  7 09:14:23 s4happ01 kernel: NFS: server s4hdb01 OK
+May  7 09:40:01 s4happ01 kernel: disp+work[28474]: segfault at 0 ip 00007f3c2a1b4e10 sp 00007ffd3b2a9c40 error 4 in libc.so.6[7f3c2a120000+1b0000]
 May  7 09:40:01 s4happ01 sapstartsrv: [D00] disp+work: PID 28474 DEAD - restarting`,
 };
 
+/* ───────────────────────────────────────────
+   AP2 서버(s4happ02, 인스턴스 D01 / NR 01) 파일시스템
+   AP1 데이터에서 인스턴스·호스트명만 치환해 파생한다.
+   - ASCS01(메시지/엔큐 서버)은 AP1에만 존재
+   - /etc/hosts, DEFAULT.PFL, 전송 디렉터리(/usr/sap/trans, NFS 공유)는 내용 동일
+   - 메시지 서버·SAPGLOBALHOST·DB 호스트를 가리키는 줄은 AP1/DB 호스트명 유지
+─────────────────────────────────────────── */
+function _toAp2(s){
+  return s.replace(/D00/g,'D01').replace(/s4happ01/g,'s4happ02').replace(/_S4H_00/g,'_S4H_01');
+}
+const _AP2_KEEP_ENTRY=/ASCS|S4H_MS_/;                         // 다른 호스트 소유 프로파일명은 그대로
+const _AP2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$|^\/usr\/sap\/trans\/|DEFAULT\.PFL$/;
+const _AP2_KEEP_LINE=/mshost|msserv|SAPGLOBALHOST|dbhost/;
+const FS_AP2={}, FILES_AP2={};
+Object.entries(FS_AP).forEach(([dir,list])=>{
+  if(dir.includes('ASCS01'))return;
+  FS_AP2[_toAp2(dir)]=list.filter(e=>e!=='ASCS01').map(e=>_AP2_KEEP_ENTRY.test(e)?e:_toAp2(e));
+});
+Object.entries(FILES_AP).forEach(([path,body])=>{
+  if(path.includes('ASCS01'))return;
+  FILES_AP2[_toAp2(path)]=_AP2_SHARED_FILE.test(path)?body:body.split('\n').map(l=>
+    _AP2_KEEP_LINE.test(l)?l:_toAp2(l)
+      .replace(/SAPSYSTEM(\s*=\s*)00/,'SAPSYSTEM$101')
+      .replace(/-nr 00/g,'-nr 01')
+      .replace(/Instance 00/g,'Instance 01')
+  ).join('\n');
+});

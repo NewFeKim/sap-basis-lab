@@ -1,5 +1,5 @@
 /* ───────────────────────────────────────────
-   QUIZZES — 77개 시나리오 데이터
+   QUIZZES — 82개 시나리오 데이터 (단일 77 + HA 전용 5)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -95,10 +95,10 @@ const QUIZZES=[
     description:'ps aux | grep으로 SAP 관련 OS 프로세스를 확인합니다.',
     initialState:{sapOn:true,dbOn:true},
     steps:[
-      {instruction:'ps aux | grep disp 로 Dispatcher 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+disp/i},hint:'ps aux | grep disp',feedback:'Dispatcher 프로세스가 확인되었습니다.'},
-      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep dw 로 Dispatcher/Work Process를 확인하세요. (disp+work 는 OS에서 dw.sapS4H_D00 이라는 이름으로 보입니다)',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+dw/i},hint:'ps aux | grep dw',feedback:'dw.sapS4H_D00 (disp+work) 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
     ],
-    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep disp'},
+    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep dw   (disp+work 의 OS 프로세스명은 dw.sapS4H_D00)'},
   },
   {
     id:'Q010',title:'Queue 통계 조회',category:'B. 프로세스 모니터링',difficulty:'중급',tab:'ap',
@@ -166,8 +166,8 @@ const QUIZZES=[
     freeform:{description:'/usr/sap/S4H/HDB00/trace/ 아래 nameserver 트레이스 파일을 열어 내용을 확인하세요.',goalState:{},hint:'ls /usr/sap/S4H/HDB00/trace 후 해당 파일을 cat 또는 vi로 열기'},
   },
   {
-    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'ap',
-    description:'find 명령어로 SAP 디렉토리에서 .trc 파일을 검색합니다.',
+    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'db',
+    description:'find 명령어로 HANA 트레이스(.trc) 파일을 검색합니다. (.trc 는 DB 서버의 HANA 트레이스 디렉터리에 있습니다)',
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'find로 /usr/sap 아래 .trc 파일을 검색하세요.',expect:{type:'cmd',pattern:/^find\s+.*\.trc/i},hint:'find /usr/sap -name "*.trc"',feedback:'trc 파일 목록이 검색되었습니다.'},

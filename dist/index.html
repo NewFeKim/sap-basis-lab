@@ -208,7 +208,7 @@ body{
     <span onclick="rc('ps aux | grep dw')">ps|grep dw</span>
     <span onclick="rc('tail -f /usr/sap/S4H/D00/work/dev_w0')">tail -f dev_w0</span>
     <span onclick="rc('grep ERROR /usr/sap/S4H/D00/work/dev_w0')">grep ERROR</span>
-    <span onclick="rc('find /usr/sap/S4H -name \"*.log\"')">find *.log</span>
+    <span onclick="rc('find /usr/sap/S4H -name &quot;*.log&quot;')">find *.log</span>
     <span onclick="rc('df -h')">df -h</span>
     <span onclick="rc('free -m')">free -m</span>
     <span onclick="rc('netstat -tlnp')">netstat</span>
@@ -231,16 +231,16 @@ body{
     <span onclick="rc('HDB start')">HDB start</span>
     <span onclick="rc('HDB stop')">HDB stop</span>
     <span onclick="rc('HDB version')">HDB version</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_SERVICES\"')">M_SERVICES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_DATABASES\"')">M_DATABASES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_DISK_USAGE\"')">M_DISK_USAGE</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_BACKUP_CATALOG\"')">M_BACKUP_CATALOG</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_CONNECTIONS\"')">M_CONNECTIONS</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_SYSTEM_OVERVIEW\"')">M_SYSTEM_OVERVIEW</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICES&quot;')">M_SERVICES</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DATABASES&quot;')">M_DATABASES</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DISK_USAGE&quot;')">M_DISK_USAGE</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_BACKUP_CATALOG&quot;')">M_BACKUP_CATALOG</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_CONNECTIONS&quot;')">M_CONNECTIONS</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SYSTEM_OVERVIEW&quot;')">M_SYSTEM_OVERVIEW</span>
     <span onclick="rc('hdbuserstore list')">hdbuserstore list</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_VOLUME_SIZES\"')">M_VOLUME_SIZES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; \"SELECT * FROM M_LICENSE\"')">M_LICENSE</span>
-    <span onclick="rc('hdbcons \"replication info\"')">hdbcons</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_VOLUME_SIZES&quot;')">M_VOLUME_SIZES</span>
+    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_LICENSE&quot;')">M_LICENSE</span>
+    <span onclick="rc('hdbcons &quot;replication info&quot;')">hdbcons</span>
     <span onclick="rc('hdbbackupdiag --check')">hdbbackupdiag</span>
     <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</span>
     <span onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</span>
@@ -327,9 +327,14 @@ let activeServer='ap1'; // 'ap1'|'ap2'|'db1'|'db2' — 실제 활성 서버
 let haMode=false;       // false=단일, true=이중화
 let HOST=AP_HOST;
 
+/* ── localStorage 안전 래퍼 — 차단/용량 초과 환경(file://, 시크릿 모드 등)에서도 스크립트가 죽지 않도록 ── */
+function lsGet(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+function lsSet(key,val){try{localStorage.setItem(key,val);}catch(e){/* 저장 실패는 무시 — 기능은 계속 동작 */}}
+
 /* ── 글씨 크기 조절 ── */
 const FS_MIN=13, FS_MAX=20, FS_STEP=1;
-let termFs=parseInt(localStorage.getItem('termFs')||FS_MIN,10);
+let termFs=parseInt(lsGet('termFs')||FS_MIN,10);
+if(!(termFs>=FS_MIN&&termFs<=FS_MAX))termFs=FS_MIN; // 손상된 저장값 방어
 function adjFs(delta){
   const next=Math.min(FS_MAX,Math.max(FS_MIN,termFs+delta*FS_STEP));
   if(next===termFs)return;
@@ -338,14 +343,14 @@ function adjFs(delta){
   document.getElementById('fs-val').textContent=termFs+'px';
   document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
   document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
-  localStorage.setItem('termFs',termFs);
+  lsSet('termFs',termFs);
 }
 // 버전 표시 및 haMode 복원 — 항상 실행
 document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('page-version').textContent=`신입 Basis 컨설턴트를 위한 OS단 실습 환경 · ${APP_VERSION}`;
   document.title=`SAP Basis Training Terminal ${APP_VERSION}`;
   // 저장된 HA 모드 복원
-  if(localStorage.getItem('haMode')==='1')setHaMode(true);
+  if(lsGet('haMode')==='1')setHaMode(true);
 });
 // 페이지 로드 시 저장된 글씨 크기 적용
 (function initFs(){
@@ -364,10 +369,10 @@ let ap1On=true;   // AP1 독립 기동 상태
 // AP2 서버 상태 (이중화 전용)
 let ap2Cwd='/usr/sap/S4H', ap2User='s4hadm', ap2On=true;
 // DB1 서버 상태 (기존 dbCwd/dbUser 대응)
-let dbCwd='/usr/sap/S4H/HDB00', dbUser='s4hdb01adm', dbOn=true;
+let dbCwd='/usr/sap/S4H/HDB00', dbUser='s4hadm', dbOn=true; // HANA SID=S4H → <sid>adm = s4hadm
 let db1On=true;   // DB1 독립 기동 상태
 // DB2 서버 상태 (이중화 전용)
-let db2Cwd='/hana/shared/S4H', db2User='s4hdb02adm', db2On=true;
+let db2Cwd='/hana/shared/S4H', db2User='s4hadm', db2On=true; // HSR 양쪽 사이트는 동일 SID/<sid>adm
 
 // 현재 활성 상태 (탭 전환 시 교체)
 let cwd=apCwd, user=apUser;
@@ -387,7 +392,7 @@ let hdbuserStore={
    AP 서버 가상 파일시스템
 ─────────────────────────────────────────── */
 const FS_AP={
-  '/':['usr','sapmnt','tmp','var','etc','home','proc','dev'],
+  '/':['usr','sapmnt','tmp','var','etc','home','root','proc','dev'],
   '/usr':['sap','bin','local','lib'],
   '/usr/sap':[SID,'hostctrl','trans'],
   '/usr/sap/S4H':['D00','SYS','ASCS01'],
@@ -407,22 +412,30 @@ const FS_AP={
   '/usr/sap/trans/log':['SLOG.log','ALOG20260507.log','ALOG20260508.log'],
   '/sapmnt':[SID],
   '/sapmnt/S4H':['global','profile','exe'],
-  '/home':['s4hadm','root'],
+  '/home':['s4hadm'],
   '/home/s4hadm':['.bash_profile','.sapenv_s4happ01.sh','sap_trans_check.sh'],
-  '/home/root':['.bash_profile','.bashrc'],
+  '/root':['.bash_profile','.bashrc'],
   '/tmp':['sapinst_instdir','hsperfdata_s4hadm'],
   '/var':['log','run'],
   '/var/log':['messages','secure','zypper.log','sap'],
   '/var/log/sap':['sec_audit_20260507','sec_audit_20260508'],
   '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf','init.d'],
   '/etc/init.d':['sapinit','sapstartsrv_S4H_00'],
+  // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
+  '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
+  '/usr/sap/S4H/D00/data':[], '/usr/sap/S4H/SYS/exe':[], '/usr/sap/S4H/SYS/global/security':[],
+  '/usr/sap/S4H/ASCS01/exe':[], '/usr/sap/hostctrl/exe':[], '/usr/sap/hostctrl/work':[],
+  '/usr/sap/trans/tmp':[], '/usr/sap/trans/buffer':['S4H'], '/usr/sap/trans/actlog':[],
+  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':[],
+  '/sapmnt/S4H/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
+  '/tmp/sapinst_instdir':[], '/tmp/hsperfdata_s4hadm':[], '/var/run':[], '/etc/sysconfig':[],
 };
 
 /* ───────────────────────────────────────────
    AP 서버 파일 내용
 ─────────────────────────────────────────── */
 const FILES_AP={
-  '/usr/sap/S4H/D00/work/dev_w0':`trc file: "dev_w0", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_w0':`trc file: "dev_w0", trc level: 1, release: "793"
 *  ACTIVE TRACE LEVEL           1
 *  ACTIVE TRACE COMPONENTS      all
 
@@ -441,12 +454,12 @@ M  ERROR => DpWPCheck: wp 2 (dia) not responding (PID 28474)
 M  Wed May 07 09:41:10 2026
 M  DpHdlDeadWp: wp 2 restarted (new PID: 28511)`,
 
-  '/usr/sap/S4H/D00/work/dev_disp':`trc file: "dev_disp", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_disp':`trc file: "dev_disp", trc level: 1, release: "793"
 DpISetVBufLockTimeout: TIMEOUT = 5000
 *  Wed May 07 09:14:20 2026
 *  SAP Dispatcher - Start
-*  kernel release                753
-*  kernel make variant           753_REL
+*  kernel release                793
+*  kernel make variant           793_REL
 *  compiled on                   Linux GNU SLES-15 x86_64
 *  compilation mode              UNICODE
 *  compile time                  Feb 14 2026 12:33:22
@@ -454,14 +467,14 @@ DpISetVBufLockTimeout: TIMEOUT = 5000
 *  nr of app server processes    6 DIA + 3 BTC + 2 SPO + 1 UPD + 1 UPD2
 DpStartStopRecord: disp start finished`,
 
-  '/usr/sap/S4H/D00/work/dev_icm':`trc file: "dev_icm", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_icm':`trc file: "dev_icm", trc level: 1, release: "793"
 [Thr 140411026644736] Wed May 07 09:14:21 2026
 [Thr 140411026644736] IcmListenThreadMain: started
 [Thr 140411026644736] NiBufListen: TCP port 8000 (HTTP) on s4happ01 (10.10.1.51)
 [Thr 140411026644736] NiBufListen: TCP port 44300 (HTTPS) on s4happ01
 [Thr 140411026644736] ICM started successfully`,
 
-  '/usr/sap/S4H/D00/work/dev_ms':`trc file: "dev_ms", trc level: 1, release: "753"
+  '/usr/sap/S4H/D00/work/dev_ms':`trc file: "dev_ms", trc level: 1, release: "793"
 MsIInitClientSlot: init slot table (maxServers=1000)
 MsSrv2Name: server s4happ01_S4H_00, type AP
 MsRegistrationOk: server s4happ01_S4H_00 registered OK`,
@@ -505,7 +518,14 @@ dbs/hdb/schema = SAPABAP1`,
   '/etc/hosts':`127.0.0.1   localhost
 10.10.1.51  s4happ01 s4happ01.corp.com
 10.10.1.52  s4hdb01  s4hdb01.corp.com
-10.10.1.53  s4happ02 s4happ02.corp.com`,
+10.10.1.53  s4happ02 s4happ02.corp.com
+10.10.1.54  s4hdb02  s4hdb02.corp.com`,
+
+  '/etc/hostname':`s4happ01`,
+
+  '/etc/passwd':`root:x:0:0:root:/root:/bin/bash
+sapadm:x:1003:1000:SAP System Administrator:/home/sapadm:/bin/false
+s4hadm:x:1001:1000:SAP System Administrator:/home/s4hadm:/bin/bash`,
 
   '/etc/fstab':`/dev/sda1  /              ext4  defaults          1 1
 /dev/sda3  /usr/sap       xfs   defaults,noatime  0 0
@@ -613,14 +633,42 @@ nameserver 10.10.1.2`,
 May  7 09:14:18 s4happ01 sapstartsrv: starting SAP instance S4H D00
 May  7 09:14:22 s4happ01 kernel: NFS: server s4hdb01 not responding
 May  7 09:14:23 s4happ01 kernel: NFS: server s4hdb01 OK
+May  7 09:40:01 s4happ01 kernel: disp+work[28474]: segfault at 0 ip 00007f3c2a1b4e10 sp 00007ffd3b2a9c40 error 4 in libc.so.6[7f3c2a120000+1b0000]
 May  7 09:40:01 s4happ01 sapstartsrv: [D00] disp+work: PID 28474 DEAD - restarting`,
 };
 
 /* ───────────────────────────────────────────
+   AP2 서버(s4happ02, 인스턴스 D01 / NR 01) 파일시스템
+   AP1 데이터에서 인스턴스·호스트명만 치환해 파생한다.
+   - ASCS01(메시지/엔큐 서버)은 AP1에만 존재
+   - /etc/hosts, DEFAULT.PFL, 전송 디렉터리(/usr/sap/trans, NFS 공유)는 내용 동일
+   - 메시지 서버·SAPGLOBALHOST·DB 호스트를 가리키는 줄은 AP1/DB 호스트명 유지
+─────────────────────────────────────────── */
+function _toAp2(s){
+  return s.replace(/D00/g,'D01').replace(/s4happ01/g,'s4happ02').replace(/_S4H_00/g,'_S4H_01');
+}
+const _AP2_KEEP_ENTRY=/ASCS|S4H_MS_/;                         // 다른 호스트 소유 프로파일명은 그대로
+const _AP2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$|^\/usr\/sap\/trans\/|DEFAULT\.PFL$/;
+const _AP2_KEEP_LINE=/mshost|msserv|SAPGLOBALHOST|dbhost/;
+const FS_AP2={}, FILES_AP2={};
+Object.entries(FS_AP).forEach(([dir,list])=>{
+  if(dir.includes('ASCS01'))return;
+  FS_AP2[_toAp2(dir)]=list.filter(e=>e!=='ASCS01').map(e=>_AP2_KEEP_ENTRY.test(e)?e:_toAp2(e));
+});
+Object.entries(FILES_AP).forEach(([path,body])=>{
+  if(path.includes('ASCS01'))return;
+  FILES_AP2[_toAp2(path)]=_AP2_SHARED_FILE.test(path)?body:body.split('\n').map(l=>
+    _AP2_KEEP_LINE.test(l)?l:_toAp2(l)
+      .replace(/SAPSYSTEM(\s*=\s*)00/,'SAPSYSTEM$101')
+      .replace(/-nr 00/g,'-nr 01')
+      .replace(/Instance 00/g,'Instance 01')
+  ).join('\n');
+});
+/* ───────────────────────────────────────────
    DB 서버 가상 파일시스템
 ─────────────────────────────────────────── */
 const FS_DB={
-  '/':['usr','hana','home','etc','var','tmp','proc','dev'],
+  '/':['usr','hana','home','root','etc','var','tmp','proc','dev'],
   '/usr':['sap','bin','local','lib'],
   '/usr/sap':[SID,'hostctrl'],
   '/usr/sap/S4H':['HDB00','SYS'],
@@ -652,13 +700,18 @@ const FS_DB={
   '/hana/backup/data':['COMPLETE_DATA_BACKUP_databackup_0_1','COMPLETE_DATA_BACKUP_databackup_1_1'],
   '/hana/backup/log':['log_backup_0_0_0_0.1746576000'],
   '/hana/backup/catalog':['log_backup_catalog_0_0.1746576000'],
-  '/home':['s4hdb01adm','root'],
-  '/home/s4hdb01adm':['.bash_profile','.sapenv_s4hdb01.sh','hdb_backup_check.sh'],
-  '/home/root':['.bash_profile','.bashrc'],
+  '/home':['s4hadm'],
+  '/home/s4hadm':['.bash_profile','.sapenv_s4hdb01.sh','hdb_backup_check.sh'],
+  '/root':['.bash_profile','.bashrc'],
   '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf'],
   '/var':['log'],
   '/var/log':['messages','secure'],
-  '/tmp':['hsperfdata_s4hdb01adm'],
+  '/tmp':['hsperfdata_s4hadm'],
+  // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
+  '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
+  '/usr/sap/hostctrl':[], '/usr/sap/S4H/HDB00/backup/data':[], '/usr/sap/S4H/HDB00/backup/log':[],
+  '/usr/sap/S4H/SYS/global':[], '/hana/shared/S4H/HDB00/exe':[], '/hana/shared/S4H/HDB00/work':[],
+  '/etc/sysconfig':[], '/tmp/hsperfdata_s4hadm':[],
 };
 
 /* ───────────────────────────────────────────
@@ -711,6 +764,8 @@ const FILES_DB={
   '/hana/shared/S4H/global/hdb/custom/config/global.ini':`[system_replication]
 mode        = primary
 actual_mode = primary
+site_id     = 1
+site_name   = SITE_1
 
 [persistence]
 basepath_datavolumes = /hana/data/S4H
@@ -729,7 +784,7 @@ listeninterface = .global
 mode               = multidb
 database_isolation = low`,
 
-  '/home/s4hdb01adm/.bash_profile':`# SAP HANA environment for s4hdb01adm
+  '/home/s4hadm/.bash_profile':`# SAP HANA environment for s4hadm
 SAPSYSTEMNAME=S4H;              export SAPSYSTEMNAME
 SAPSYSTEM=00;                   export SAPSYSTEM
 HDB_NR=00;                      export HDB_NR
@@ -739,7 +794,7 @@ SECUDIR=/usr/sap/S4H/HDB00/exe/sec; export SECUDIR
 alias HDB='$DIR_INSTANCE/HDB'
 umask 022`,
 
-  '/home/s4hdb01adm/hdb_backup_check.sh':`#!/bin/bash
+  '/home/s4hadm/hdb_backup_check.sh':`#!/bin/bash
 # HANA backup status check script
 echo "=== Last Data Backup ==="
 hdbsql -i 00 -u SYSTEM -p &lt;password&gt; "SELECT TOP 1 * FROM M_BACKUP_CATALOG WHERE ENTRY_TYPE_NAME='complete data backup' ORDER BY SYS_START_TIME DESC"
@@ -750,7 +805,14 @@ hdbsql -i 00 -u SYSTEM -p &lt;password&gt; "SELECT TOP 1 * FROM M_BACKUP_CATALOG
   '/etc/hosts':`127.0.0.1   localhost
 10.10.1.51  s4happ01 s4happ01.corp.com
 10.10.1.52  s4hdb01  s4hdb01.corp.com
-10.10.1.53  s4happ02 s4happ02.corp.com`,
+10.10.1.53  s4happ02 s4happ02.corp.com
+10.10.1.54  s4hdb02  s4hdb02.corp.com`,
+
+  '/etc/hostname':`s4hdb01`,
+
+  '/etc/passwd':`root:x:0:0:root:/root:/bin/bash
+sapadm:x:1003:1000:SAP System Administrator:/home/sapadm:/bin/false
+s4hadm:x:1001:1000:SAP HANA Database System Administrator:/home/s4hadm:/bin/bash`,
 
   '/etc/fstab':`/dev/sda1  /              ext4  defaults          1 1
 /dev/sdb1  /hana/shared   xfs   defaults,noatime  0 0
@@ -771,9 +833,28 @@ May  8 09:14:11 s4hdb01 hdbdaemon: all services started, system RUNNING`,
 };
 
 /* ───────────────────────────────────────────
+   DB2 서버(s4hdb02, HSR Secondary) 파일시스템
+   DB1 데이터에서 호스트명만 치환해 파생한다. (/etc/* 공용 파일은 내용 동일)
+   global.ini [system_replication] 은 Secondary(SYNC / logreplay) 값으로 교체.
+─────────────────────────────────────────── */
+function _toDb2(s){return s.replace(/s4hdb01/g,'s4hdb02');}
+const _DB2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$/;
+const FS_DB2={}, FILES_DB2={};
+Object.entries(FS_DB).forEach(([dir,list])=>{FS_DB2[_toDb2(dir)]=list.map(_toDb2);});
+Object.entries(FILES_DB).forEach(([path,body])=>{
+  FILES_DB2[_toDb2(path)]=_DB2_SHARED_FILE.test(path)?body:_toDb2(body);
+});
+FILES_DB2['/hana/shared/S4H/global/hdb/custom/config/global.ini']=
+  FILES_DB2['/hana/shared/S4H/global/hdb/custom/config/global.ini'].replace(
+    /mode        = primary\nactual_mode = primary\nsite_id     = 1\nsite_name   = SITE_1/,
+    'mode           = sync\nactual_mode    = sync\nsite_id        = 2\nsite_name      = SITE_2\noperation_mode = logreplay');
+/* ───────────────────────────────────────────
    활성 FS/FILES 참조 (탭 전환 시 교체)
 ─────────────────────────────────────────── */
 let FS=FS_AP, FILES=FILES_AP;
+
+// 사용자 홈 디렉터리 (SLES: root는 /root)
+function homeOf(u){return u==='root'?'/root':'/home/'+u;}
 
 /* ───────────────────────────────────────────
    유틸 함수
@@ -781,7 +862,11 @@ let FS=FS_AP, FILES=FILES_AP;
 function gp(){return user==='root'?`root@${HOST}:${cwd}#`:`${user}@${HOST}:${cwd}>`;}
 function up(){document.getElementById('pl').textContent=gp();}
 
+// 출력 캡처 — 파이프/리다이렉션 처리 중에는 화면 대신 배열에 모은다 (rc() 가 설정/해제)
+let _capture=null;
+
 function ap(text,cls=''){
+  if(_capture){_capture.push({text:String(text),cls});return;}
   const o=document.getElementById('output');
   const d=document.createElement('div');
   d.className='ln'+(cls?' '+cls:'');
@@ -794,6 +879,9 @@ function apc(cmd){ap(gp()+' '+cmd,'mu');}
 
 function rp(p){
   if(!p)return cwd;
+  // ~ / ~/path → 현재 사용자 홈
+  if(p==='~')p=homeOf(user);
+  else if(p.startsWith('~/'))p=homeOf(user)+p.slice(1);
   if(p.startsWith('/'))return p.replace(/\/+$/,'')||'/';
   const pts=cwd.split('/').filter(Boolean);
   p.split('/').forEach(s=>{
@@ -813,33 +901,60 @@ function isFile(path){
    탭/서버 전환
 ─────────────────────────────────────────── */
 
-// 현재 서버 상태 저장
+// 현재 서버의 cwd/user 저장 (기동 상태는 setSapState/setDbState가 서버별 플래그에 직접 기록)
 function _saveServer(){
-  if(activeServer==='ap1'){apCwd=cwd;apUser=user;ap1On=sapOn;}
-  else if(activeServer==='ap2'){ap2Cwd=cwd;ap2User=user;ap2On=sapOn;}
-  else if(activeServer==='db1'){dbCwd=cwd;dbUser=user;db1On=dbOn;}
-  else if(activeServer==='db2'){db2Cwd=cwd;db2User=user;db2On=dbOn;}
+  if(activeServer==='ap1'){apCwd=cwd;apUser=user;}
+  else if(activeServer==='ap2'){ap2Cwd=cwd;ap2User=user;}
+  else if(activeServer==='db1'){dbCwd=cwd;dbUser=user;}
+  else if(activeServer==='db2'){db2Cwd=cwd;db2User=user;}
 }
+
+// 서버별 플래그(ap1On…db2On) → 현재 화면용 sapOn/dbOn 동기화
+//  - AP 탭의 dbOn 은 Primary(DB1) 연결성, DB 탭의 sapOn 은 AP1 기준
+function _syncActiveFlags(){
+  sapOn=activeServer==='ap2'?ap2On:ap1On;
+  dbOn=activeServer==='db2'?db2On:db1On;
+}
+
+// 기동 상태 변경 — 반드시 이 함수로만 변경한다.
+// 비동기(setTimeout) 완료 시점에 다른 서버로 전환돼 있어도 명령을 실행한 서버에 반영된다.
+function setSapState(server,on){
+  if(server==='ap2')ap2On=on; else ap1On=on;
+  _syncActiveFlags();
+  if(typeof QuizEngine!=='undefined')QuizEngine.onState();
+}
+function setDbState(server,on){
+  if(server==='db2')db2On=on; else db1On=on;
+  _syncActiveFlags();
+  if(typeof QuizEngine!=='undefined')QuizEngine.onState();
+}
+
+// 명령을 실행한 서버가 아직 화면에 있을 때만 출력 (전환 후 남은 타이머 출력이 다른 서버 화면에 섞이지 않게)
+function apS(server,text,cls=''){if(activeServer===server)ap(text,cls);}
 
 // 서버 전환 (단일/이중화 공통)
 function switchServer(server){
-  if(activeServer===server)return;
+  if(activeServer===server){
+    // 이미 그 서버에 있어도 퀴즈에는 알린다 — "AP1 로 전환하세요" 단계를 AP1 에서 시작하면
+    // 탭을 눌러도 아무 일도 일어나지 않아 진행이 막히던 문제 방지 (화면은 초기화하지 않음)
+    if(typeof QuizEngine!=='undefined'){QuizEngine.onTab(activeTab);QuizEngine.onServer(activeServer);}
+    return;
+  }
   _saveServer();
   activeServer=server;
   activeTab=server.startsWith('ap')?'ap':'db';
 
   // 상태 복원
   if(server==='ap1'){
-    cwd=apCwd;user=apUser;sapOn=ap1On;HOST=AP_HOST;FS=FS_AP;FILES=FILES_AP;
-    dbOn=db1On; // AP에서 DB 연결성은 Primary(DB1) 기준
+    cwd=apCwd;user=apUser;HOST=AP_HOST;FS=FS_AP;FILES=FILES_AP;
   }else if(server==='ap2'){
-    cwd=ap2Cwd;user=ap2User;sapOn=ap2On;HOST=AP2_HOST;FS=FS_AP;FILES=FILES_AP;
-    dbOn=db1On; // AP2도 Primary(DB1)에 접속
+    cwd=ap2Cwd;user=ap2User;HOST=AP2_HOST;FS=FS_AP2;FILES=FILES_AP2;
   }else if(server==='db1'){
-    cwd=dbCwd;user=dbUser;dbOn=db1On;HOST=DB_HOST;FS=FS_DB;FILES=FILES_DB;
+    cwd=dbCwd;user=dbUser;HOST=DB_HOST;FS=FS_DB;FILES=FILES_DB;
   }else if(server==='db2'){
-    cwd=db2Cwd;user=db2User;dbOn=db2On;HOST=DB2_HOST;FS=FS_DB;FILES=FILES_DB;
+    cwd=db2Cwd;user=db2User;HOST=DB2_HOST;FS=FS_DB2;FILES=FILES_DB2;
   }
+  _syncActiveFlags();
 
   _updateTabUI(server);
   document.getElementById('output').innerHTML='';
@@ -859,7 +974,7 @@ function switchTab(tab){
 // 모드 토글: 단일 ↔ 이중화
 function setHaMode(enable){
   haMode=enable;
-  localStorage.setItem('haMode', enable?'1':'0');
+  lsSet('haMode', enable?'1':'0');
   const single=['tab-ap','tab-db'];
   const ha=['tab-ap1','tab-ap2','tab-db1','tab-db2'];
   single.forEach(id=>document.getElementById(id).style.display=enable?'none':'');
@@ -867,6 +982,7 @@ function setHaMode(enable){
   document.getElementById('mode-single').classList.toggle('on',!enable);
   document.getElementById('mode-ha').classList.toggle('on',enable);
   // 항상 ap1로 리셋 + UI 강제 갱신 (같은 서버여도 모드 변경 반영)
+  _saveServer();   // 모드 전환 전 현재 서버의 cwd/user 보존
   activeServer=''; // force switchServer to not skip
   switchServer('ap1');
 }
@@ -972,6 +1088,10 @@ const FILE_META={
   '/hana/shared/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc':{size_mb:24,mtime_days:5},
   '/usr/sap/S4H/HDB00/trace/backup.log':{size_mb:2,mtime_days:1},
 };
+// AP2(D01/s4happ02)·DB2(s4hdb02) 파생 경로에도 동일 메타 적용
+Object.keys(FILE_META).forEach(k=>{
+  [_toAp2(k),_toDb2(k)].forEach(k2=>{if(k2!==k&&!FILE_META[k2])FILE_META[k2]=FILE_META[k];});
+});
 
 /* ───────────────────────────────────────────
    명령어별 처리 함수
@@ -989,6 +1109,7 @@ function doGrep(pattern,filePath,opts){
   try{re=new RegExp(pattern,ci?'i':'');}
   catch(e){ap(`grep: invalid regex '${pattern}': ${e.message}`,'er');return;}
   const matched=content.split('\n').filter(l=>invert?!re.test(l):re.test(l));
+  if(opts.includes('c')){ap(String(matched.length));return;} // -c: 일치 행 수만 출력
   if(!matched.length){ap('(일치하는 행 없음)','mu');return;}
   matched.forEach((l,i)=>{
     const isErr=/(ERROR|FAIL)/i.test(l),isWarn=/WARN/i.test(l);
@@ -1135,6 +1256,69 @@ const getApEnv=()=>{
   ];
 };
 
+// 현재 서버·사용자의 전체 환경변수 (env / echo $VAR 공용)
+function getEnvList(){
+  const common=[`USER=${user}`,`HOME=${homeOf(user)}`,`HOSTNAME=${HOST}`];
+  if(activeTab==='db')return[
+    'SAPSYSTEMNAME=S4H','SAPSYSTEM=00',`SAPGLOBALHOST=${HOST}`,
+    'HDB_NR=00','HANA_SID=S4H',
+    'DIR_INSTANCE=/usr/sap/S4H/HDB00',
+    'DIR_EXECUTABLE=/usr/sap/S4H/HDB00/exe',
+    'SECUDIR=/usr/sap/S4H/HDB00/exe/sec',
+    'PATH=/usr/sap/S4H/HDB00/exe:/hana/shared/S4H/hdbclient:/usr/local/bin:/usr/bin:/bin',
+    'SHELL=/bin/bash','LANG=en_US.UTF-8',
+    'LD_LIBRARY_PATH=/usr/sap/S4H/HDB00/exe',
+    'HDBSQL_PATH=/hana/shared/S4H/hdbclient',
+    ...common,
+  ];
+  return[...getApEnv(),...common];
+}
+
+// AP 인스턴스 정보 (AP1=D00/NR 00, AP2=D01/NR 01)
+function apInst(server=activeServer){
+  return server==='ap2'
+    ?{name:'D01',nr:'01',host:AP2_HOST,profile:'S4H_D01_s4happ02'}
+    :{name:'D00',nr:'00',host:AP_HOST,profile:'S4H_D00_s4happ01'};
+}
+
+// AP2/DB2 화면일 때 AP1/DB1 기준 문자열(D00·s4happ01·s4hdb01)을 해당 서버 값으로 치환
+function srvFix(s){return activeServer==='ap2'?_toAp2(s):activeServer==='db2'?_toDb2(s):s;}
+
+// 호스트명(FQDN 포함) → 서버 키
+const HOST_INFO={
+  s4happ01:{server:'ap1',ip:'10.10.1.51'},
+  s4hdb01: {server:'db1',ip:'10.10.1.52'},
+  s4happ02:{server:'ap2',ip:'10.10.1.53'},
+  s4hdb02: {server:'db2',ip:'10.10.1.54'},
+};
+function hostInfo(host){
+  const short=host.replace(/\.corp\.com$/,'');
+  const h=HOST_INFO[short];
+  return h?{...h,short,fqdn:short+'.corp.com'}:null;
+}
+
+// 서버에서 LISTEN 중인 TCP 포트 (netstat/ss/lsof/telnet 공용 — 서버별 기동 상태 연동)
+//  - sshd, sapstartsrv(5<NR>13)는 인스턴스 정지 중에도 LISTEN
+//  - DB2(Secondary, logreplay)는 SQL 포트(3<NR>13/15)를 열지 않음
+function getListeners(server=activeServer){
+  const r=[{port:22,pid:512,prog:'sshd',user:'root'}];
+  const a=(port,pid,prog)=>r.push({port,pid,prog,user:'s4hadm'});
+  if(server==='db1'||server==='db2'){
+    a(50013,34760,'sapstartsrv');
+    if(server==='db1'?db1On:db2On){
+      a(30001,34766,'hdbnameserver');a(30003,34890,'hdbindexserver');a(30010,34767,'hdbpreprocessor');
+      if(server==='db1'){a(30013,34766,'hdbnameserver');a(30015,34890,'hdbindexserver');a(30017,34891,'hdbstatisticsserver');a(30040,34892,'hdbwebdispatcher');}
+    }
+  }else if(server==='ap2'){
+    a(50113,28470,'sapstartsrv');
+    if(ap2On){a(3201,28472,'dw.sapS4H_D01');a(3301,28483,'gwrd');a(8000,28490,'icman');a(44300,28490,'icman');}
+  }else{
+    a(50013,28470,'sapstartsrv');a(50113,28460,'sapstartsrv');
+    if(ap1On){a(3200,28472,'dw.sapS4H_D00');a(3300,28483,'gwrd');a(3600,28465,'ms.sapS4H_ASCS01');a(8000,28490,'icman');a(8100,28465,'ms.sapS4H_ASCS01');a(44300,28490,'icman');}
+  }
+  return r;
+}
+
 /* ───────────────────────────────────────────
    명령어 핸들러 테이블 (CMDS)
 ─────────────────────────────────────────── */
@@ -1200,8 +1384,8 @@ const CMDS={
         '    systemctl status sapstartsrv_S4H_HDB00',
         '',
         '  [환경/기타]',
-        '    env | grep HDB    hostname    date    whoami',
-        '    su - s4hdb01adm    su - root    exit    clear    history',
+        '    env | grep HDB    hostname    date    whoami    history',
+        '    echo $DIR_INSTANCE    su - s4hadm    su - root    exit    clear',
         '──────────────────────────────────────────────────────────────',
       ]);
     }else{
@@ -1246,9 +1430,10 @@ const CMDS={
         '    cat <file> | sort    cat <file> | uniq',
         '',
         '  [파이프 & 리다이렉션]',
-        '    ps aux | grep dw',
-        '    tail -f dev_w0 | grep ERROR',
-        '    cat file > /tmp/out.txt',
+        '    ps aux | grep dw            ps aux | grep dw | wc -l',
+        '    cat dev_w0 | grep -i "error" | head -5',
+        '    <cmd> | grep [-i|-v|-c|-n] | sort | uniq | head | tail | wc -l | less',
+        '    ps aux > /tmp/out.txt       cat /tmp/out.txt',
         '',
         '  [OS 리소스]',
         '    df -h    free -m    top    uptime    vmstat',
@@ -1262,7 +1447,7 @@ const CMDS={
         '    systemctl status sapstartsrv_S4H_00',
         '',
         '  [환경/기타]',
-        '    env | grep SAP    hostname    date    whoami    uname -a',
+        '    env | grep SAP    echo $SAPSYSTEMNAME    hostname    date    whoami    uname -a',
         '    su - s4hadm    su - root    exit    clear    history',
         '──────────────────────────────────────────────────────────────',
       ]);
@@ -1303,7 +1488,12 @@ const CMDS={
       entries.forEach(e=>{
         const full=(target==='/'?'':target)+'/'+e;
         const isDir=!!FS[full];
-        ap(`${isDir?'drwxr-xr-x':'-rw-r--r--'}  2 ${user} sapsys ${isDir?'4096':(Math.floor(Math.random()*80+4)+'K').padStart(6)} May  8 09:14 ${isDir?e+'/':e}`);
+        // 크기: FILE_META 우선, 없으면 파일명 기반 고정값 (실행할 때마다 바뀌지 않도록 난수 미사용)
+        const meta=FILE_META[full];
+        const size=isDir?'4096':meta?(meta.size_mb<1?Math.round(meta.size_mb*1024)+'K':Math.round(meta.size_mb)+'M')
+          :([...e].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%977,7)%80+4)+'K';
+        const owner=/^\/(etc|root|var|proc|dev|usr\/(bin|lib|local))(\/|$)/.test(full)||target==='/'?'root   root  ':'s4hadm sapsys';
+        ap(`${isDir?'drwxr-xr-x':'-rw-r--r--'}  2 ${owner} ${size.padStart(6)} May  8 09:14 ${isDir?e+'/':e}`);
       });
     }else{
       ap(entries.map(e=>{const f=(target==='/'?'':target)+'/'+e;return FS[f]?e+'/':e;}).join('   '));
@@ -1311,7 +1501,7 @@ const CMDS={
   },
 
   cd(args){
-    const target=rp(args[0]||'/home/'+user);
+    const target=rp(args[0]||homeOf(user));
     if(FS[target]){cwd=target;up();return;}
     const par=target.split('/').slice(0,-1).join('/')||'/';
     const nm=target.split('/').pop();
@@ -1387,44 +1577,51 @@ const CMDS={
   },
 
   ps(args){
-    const joined=args.join(' ');
-    const grepPat=(joined.match(/grep\s+(\S+)/)||[])[1]||'';
+    // 실제 SAP 프로세스명: disp+work 는 dw.sap<SID>_<INST>, 메시지 서버는 ms.sap<SID>_ASCS<NR> 로 보인다
     let procs;
     if(activeTab==='db'){
+      const pf=`/usr/sap/S4H/SYS/profile/S4H_HDB00_${HOST}`;
       procs=[
-        {u:'root',      pid:1,     cpu:'0.0',mem:'0.0', cmd:'/sbin/init splash'},
-        {u:'root',      pid:512,   cpu:'0.0',mem:'0.0', cmd:'/usr/sbin/sshd -D'},
-        {u:'s4hdb01adm',pid:34760, cpu:'0.1',mem:'0.2', cmd:'sapstartsrv pf=/usr/sap/S4H/SYS/profile/S4H_HDB00_s4hdb01'},
-        {u:'s4hdb01adm',pid:34765, cpu:'0.3',mem:'1.1', cmd:'hdbdaemon'},
-        {u:'s4hdb01adm',pid:34766, cpu:'1.2',mem:'3.4', cmd:'hdbnameserver'},
-        {u:'s4hdb01adm',pid:34767, cpu:'0.4',mem:'0.9', cmd:'hdbpreprocessor'},
-        {u:'s4hdb01adm',pid:34890, cpu:'8.7',mem:'28.3',cmd:'hdbindexserver -port 30003'},
-        {u:'s4hdb01adm',pid:34891, cpu:'0.2',mem:'0.5', cmd:'hdbstatisticsserver'},
-        {u:'s4hdb01adm',pid:34892, cpu:'0.1',mem:'0.4', cmd:'hdbwebdispatcher'},
-        {u:user,        pid:39981, cpu:'0.0',mem:'0.0', cmd:'-bash'},
+        {u:'root',  pid:1,     cpu:'0.0',mem:'0.0', cmd:'/sbin/init splash',always:true},
+        {u:'root',  pid:512,   cpu:'0.0',mem:'0.0', cmd:'/usr/sbin/sshd -D',always:true},
+        {u:'s4hadm',pid:34760, cpu:'0.1',mem:'0.2', cmd:`/usr/sap/S4H/HDB00/exe/sapstartsrv pf=${pf} -D -u s4hadm`,always:true},
+        {u:'s4hadm',pid:34765, cpu:'0.3',mem:'1.1', cmd:'hdb.sapS4H_HDB00 -d -nw -f /usr/sap/S4H/HDB00/'+HOST+'/daemon.ini pf='+pf},
+        {u:'s4hadm',pid:34766, cpu:'1.2',mem:'3.4', cmd:'hdbnameserver'},
+        {u:'s4hadm',pid:34767, cpu:'0.4',mem:'0.9', cmd:'hdbpreprocessor'},
+        {u:'s4hadm',pid:34890, cpu:'8.7',mem:'28.3',cmd:'hdbindexserver -port 30003'},
+        {u:'s4hadm',pid:34891, cpu:'0.2',mem:'0.5', cmd:'hdbstatisticsserver'},
+        {u:'s4hadm',pid:34892, cpu:'0.1',mem:'0.4', cmd:'hdbwebdispatcher'},
+        {u:user,    pid:39981, cpu:'0.0',mem:'0.0', cmd:'-bash',always:true},
       ];
     }else{
+      const inst=apInst();
+      const dw=`dw.sapS4H_${inst.name} pf=/usr/sap/S4H/SYS/profile/${inst.profile}`;
       procs=[
-        {u:'root',   pid:1,    cpu:'0.0',mem:'0.0',cmd:'/sbin/init splash'},
-        {u:'root',   pid:512,  cpu:'0.0',mem:'0.0',cmd:'/usr/sbin/sshd -D'},
-        {u:'s4hadm', pid:28472,cpu:'2.1',mem:'5.3',cmd:`disp+work pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01`},
-        {u:'s4hadm', pid:28473,cpu:'0.3',mem:'0.8',cmd:'disp+work (DIA-0)'},
-        {u:'s4hadm', pid:28474,cpu:'0.3',mem:'0.8',cmd:'disp+work (DIA-1)'},
-        {u:'s4hadm', pid:28475,cpu:'0.2',mem:'0.8',cmd:'disp+work (DIA-2)'},
-        {u:'s4hadm', pid:28476,cpu:'0.2',mem:'0.8',cmd:'disp+work (BTC-0)'},
-        {u:'s4hadm', pid:28477,cpu:'0.1',mem:'0.8',cmd:'disp+work (UPD-0)'},
-        {u:'s4hadm', pid:28490,cpu:'0.4',mem:'1.2',cmd:'icman pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'},
-        {u:'s4hadm', pid:28483,cpu:'0.1',mem:'0.3',cmd:'gwrd pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'},
-        {u:user,     pid:29981,cpu:'0.0',mem:'0.0',cmd:'-bash'},
+        {u:'root',   pid:1,    cpu:'0.0',mem:'0.0',cmd:'/sbin/init splash',always:true},
+        {u:'root',   pid:512,  cpu:'0.0',mem:'0.0',cmd:'/usr/sbin/sshd -D',always:true},
+        {u:'s4hadm', pid:28470,cpu:'0.1',mem:'0.2',cmd:`/usr/sap/S4H/${inst.name}/exe/sapstartsrv pf=/usr/sap/S4H/SYS/profile/${inst.profile} -D -u s4hadm`,always:true},
+        ...(activeServer==='ap1'?[
+          {u:'s4hadm', pid:28465,cpu:'0.1',mem:'0.2',cmd:'ms.sapS4H_ASCS01 pf=/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01'},
+          {u:'s4hadm', pid:28466,cpu:'0.1',mem:'0.3',cmd:'enq.sapS4H_ASCS01 pf=/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01'},
+        ]:[]),
+        {u:'s4hadm', pid:28472,cpu:'2.1',mem:'5.3',cmd:dw},
+        {u:'s4hadm', pid:28473,cpu:'0.3',mem:'0.8',cmd:dw},
+        {u:'s4hadm', pid:28474,cpu:'0.3',mem:'0.8',cmd:dw},
+        {u:'s4hadm', pid:28475,cpu:'0.2',mem:'0.8',cmd:dw},
+        {u:'s4hadm', pid:28476,cpu:'0.2',mem:'0.8',cmd:dw},
+        {u:'s4hadm', pid:28477,cpu:'0.1',mem:'0.8',cmd:dw},
+        {u:'s4hadm', pid:28481,cpu:'0.0',mem:'0.1',cmd:`igswd_mt -mode=profile pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
+        {u:'s4hadm', pid:28483,cpu:'0.1',mem:'0.3',cmd:`gwrd -dp pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
+        {u:'s4hadm', pid:28490,cpu:'0.4',mem:'1.2',cmd:`icman -attach pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
+        {u:user,     pid:29981,cpu:'0.0',mem:'0.0',cmd:'-bash',always:true},
       ];
     }
     ap(`USER       PID    %CPU %MEM COMMAND`,'mu');
     const active=activeTab==='db'?dbOn:sapOn;
     procs
-      .filter(p=>!grepPat||p.cmd.includes(grepPat)||p.u.includes(grepPat))
-      .filter(p=>active||p.pid<10000||(activeTab==='db'?p.pid===39981:p.pid===29981))
+      .filter(p=>active||p.always)
       .forEach(p=>ap(`${p.u.padEnd(12)} ${String(p.pid).padEnd(7)} ${p.cpu.padStart(4)} ${p.mem.padStart(5)} ${p.cmd}`));
-    if(!active)ap(`(${activeTab==='db'?'HANA':'SAP'} 프로세스 없음 — 정지 상태)`,'wa');
+    if(!active)ap(`(${activeTab==='db'?'HANA':'SAP'} 프로세스 없음 — 정지 상태, sapstartsrv 만 실행 중)`,'wa');
   },
 
   df(){
@@ -1511,10 +1708,10 @@ const CMDS={
         'MiB Swap: 16384.0 total,  1872.0 free, 14512.0 used. (swap 사용 중!)',
         '',
         '  PID USER         PR  NI    VIRT    RES S  %CPU  %MEM     TIME+ COMMAND',
-        '34890 s4hdb01adm   20   0  18.5g  18.1g S  62.4  55.3 512:44 hdbindexserver',
-        '34766 s4hdb01adm   20   0 2254188  1.8g S  18.2  14.1 221:05 hdbnameserver',
-        '34767 s4hdb01adm   20   0  487654  498m S   8.4   3.1  88:18 hdbpreprocessor',
-        '34765 s4hdb01adm   20   0  124512   71m S   2.1   1.1  42:33 hdbdaemon',
+        '34890 s4hadm       20   0  18.5g  18.1g S  62.4  55.3 512:44 hdbindexserver',
+        '34766 s4hadm       20   0 2254188  1.8g S  18.2  14.1 221:05 hdbnameserver',
+        '34767 s4hadm       20   0  487654  498m S   8.4   3.1  88:18 hdbpreprocessor',
+        '34765 s4hadm       20   0  124512   71m S   2.1   1.1  42:33 hdbdaemon',
       ]:[
         'top - 09:42:17 up 14 days, 3:22,  2 users,  load average: 0.82, 0.91, 1.03',
         'Tasks: 198 total,   2 running, 196 sleeping,   0 stopped,   0 zombie',
@@ -1522,10 +1719,10 @@ const CMDS={
         'MiB Mem : 65536.0 total,  3221.0 free, 48231.0 used, 14082.0 buff/cache',
         '',
         '  PID USER         PR  NI    VIRT    RES S  %CPU  %MEM     TIME+ COMMAND',
-        '34890 s4hdb01adm   20   0  18.5g   9.2g S   8.7  28.3 312:44 hdbindexserver',
-        '34766 s4hdb01adm   20   0 2254188  1.1g S   1.2   3.4 121:05 hdbnameserver',
-        '34767 s4hdb01adm   20   0  487654  292m S   0.4   0.9  44:18 hdbpreprocessor',
-        '34765 s4hdb01adm   20   0  124512   71m S   0.3   1.1  22:33 hdbdaemon',
+        '34890 s4hadm       20   0  18.5g   9.2g S   8.7  28.3 312:44 hdbindexserver',
+        '34766 s4hadm       20   0 2254188  1.1g S   1.2   3.4 121:05 hdbnameserver',
+        '34767 s4hadm       20   0  487654  292m S   0.4   0.9  44:18 hdbpreprocessor',
+        '34765 s4hadm       20   0  124512   71m S   0.3   1.1  22:33 hdbdaemon',
       ]);
     }else{
       apl(memLowSim?[
@@ -1536,9 +1733,9 @@ const CMDS={
         'MiB Swap:  8192.0 total,  2047.0 free,  6144.0 used. (swap 사용 중!)',
         '',
         '  PID USER      PR  NI    VIRT    RES S  %CPU  %MEM     TIME+ COMMAND',
-        '28472 s4hadm    20   0 4521852   7.2g S  55.2  22.9 921:12 disp+work',
+        '28472 s4hadm    20   0 4521852   7.2g S  55.2  22.9 921:12 dw.sapS4H_D00',
         '28490 s4hadm    20   0  987654 996432 S  22.1   3.1 231:05 icman',
-        '28473 s4hadm    20   0 1234567 828412 S  12.4   2.6 198:44 disp+work(DIA-0)',
+        '28473 s4hadm    20   0 1234567 828412 S  12.4   2.6 198:44 dw.sapS4H_D00',
         '28483 s4hadm    20   0  456789 151200 S   4.2   0.5  84:18 gwrd',
       ]:[
         'top - 09:42:17 up 14 days, 3:22,  2 users,  load average: 1.23, 1.45, 1.51',
@@ -1547,9 +1744,9 @@ const CMDS={
         'MiB Mem : 32072.0 total,  4221.0 free, 18431.0 used,  9420.0 buff/cache',
         '',
         '  PID USER      PR  NI    VIRT    RES S  %CPU  %MEM     TIME+ COMMAND',
-        '28472 s4hadm    20   0 4521852 867244 S  18.3   5.3 721:12 disp+work',
+        '28472 s4hadm    20   0 4521852 867244 S  18.3   5.3 721:12 dw.sapS4H_D00',
         '28490 s4hadm    20   0  987654 196432 S   3.2   1.2 131:05 icman',
-        '28473 s4hadm    20   0 1234567 128412 S   2.1   0.8  98:44 disp+work(DIA-0)',
+        '28473 s4hadm    20   0 1234567 128412 S   2.1   0.8  98:44 dw.sapS4H_D00',
         '28483 s4hadm    20   0  456789  51200 S   0.1   0.3  44:18 gwrd',
       ]);
     }
@@ -1557,99 +1754,43 @@ const CMDS={
   },
 
   netstat(){
-    if(activeTab==='db'){
-      apl([
-        'Proto Recv-Q Send-Q Local Address    Foreign Addr  State   PID/Program',
-        'tcp   0      0      0.0.0.0:22       0.0.0.0:*     LISTEN  512/sshd',
-        'tcp   0      0      0.0.0.0:30001    0.0.0.0:*     LISTEN  34766/hdbnameserver',
-        'tcp   0      0      0.0.0.0:30003    0.0.0.0:*     LISTEN  34890/hdbindexserver',
-        'tcp   0      0      0.0.0.0:30010    0.0.0.0:*     LISTEN  34767/hdbpreprocessor',
-        'tcp   0      0      0.0.0.0:30013    0.0.0.0:*     LISTEN  34765/hdbdaemon',
-        'tcp   0      0      0.0.0.0:30015    0.0.0.0:*     LISTEN  34890/hdbindexserver',
-        'tcp   0      0      0.0.0.0:30017    0.0.0.0:*     LISTEN  34891/hdbstatisticsserver',
-        'tcp   0      0      0.0.0.0:30040    0.0.0.0:*     LISTEN  34892/hdbwebdispatcher',
-      ]);
-    }else{
-      apl([
-        'Proto Recv-Q Send-Q Local Address    Foreign Addr  State   PID/Program',
-        'tcp   0      0      0.0.0.0:22       0.0.0.0:*     LISTEN  512/sshd',
-        'tcp   0      0      0.0.0.0:3200     0.0.0.0:*     LISTEN  28472/disp+work',
-        'tcp   0      0      0.0.0.0:3300     0.0.0.0:*     LISTEN  28472/disp+work',
-        'tcp   0      0      0.0.0.0:3600     0.0.0.0:*     LISTEN  28465/msserv',
-        'tcp   0      0      0.0.0.0:8000     0.0.0.0:*     LISTEN  28490/icman',
-        'tcp   0      0      0.0.0.0:8100     0.0.0.0:*     LISTEN  28465/msserv',
-        'tcp   0      0      0.0.0.0:44300    0.0.0.0:*     LISTEN  28490/icman',
-      ]);
-    }
+    const rows=getListeners();
+    ap('Proto Recv-Q Send-Q Local Address    Foreign Addr  State   PID/Program');
+    rows.forEach(l=>ap(`tcp   0      0      ${('0.0.0.0:'+l.port).padEnd(16)} 0.0.0.0:*     LISTEN  ${l.pid}/${l.prog}`));
+    if(!(activeTab==='db'?dbOn:sapOn))ap(`(${activeTab==='db'?'HANA':'SAP'} 정지 상태 — 서비스 포트는 LISTEN 하지 않고 sshd·sapstartsrv 만 남습니다)`,'wa');
   },
 
   ss(args){CMDS.netstat(args);},
 
   lsof(args){
     const portArg=args.find(a=>a.startsWith(':'));
-    const port=portArg?portArg.slice(1):'';
-    let all;
-    if(activeTab==='db'){
-      all=[
-        'hdbindexserver  34890 s4hdb01adm  5u  IPv4  TCP *:30003 (LISTEN)',
-        'hdbindexserver  34890 s4hdb01adm  6u  IPv4  TCP *:30015 (LISTEN)',
-        'hdbnameserver   34766 s4hdb01adm  4u  IPv4  TCP *:30001 (LISTEN)',
-        'hdbdaemon       34765 s4hdb01adm  3u  IPv4  TCP *:30013 (LISTEN)',
-        'hdbwebdispatcher 34892 s4hdb01adm 4u  IPv4  TCP *:30040 (LISTEN)',
-        'sshd              512       root  3u  IPv4  TCP *:22 (LISTEN)',
-      ];
-    }else{
-      all=[
-        'disp+w  28472 s4hadm  5u  IPv4  TCP *:3200 (LISTEN)',
-        'disp+w  28472 s4hadm  6u  IPv4  TCP *:3300 (LISTEN)',
-        'msserv  28465 s4hadm  4u  IPv4  TCP *:3600 (LISTEN)',
-        'msserv  28465 s4hadm  5u  IPv4  TCP *:8100 (LISTEN)',
-        'icman   28490 s4hadm  8u  IPv4  TCP *:8000 (LISTEN)',
-        'icman   28490 s4hadm  9u  IPv4  TCP *:44300 (LISTEN)',
-        'sshd      512   root  3u  IPv4  TCP *:22 (LISTEN)',
-      ];
-    }
-    ap('COMMAND          PID    USER        FD   TYPE  NAME','mu');
-    all.filter(l=>!port||l.includes(':'+port)).forEach(l=>ap(l));
+    const port=portArg?parseInt(portArg.slice(1),10):0;
+    const rows=getListeners().filter(l=>!port||l.port===port);
+    if(!rows.length)return; // 실제 lsof 도 해당 포트를 연 프로세스가 없으면 아무것도 출력하지 않는다 (exit 1)
+    ap('COMMAND      PID USER     FD   TYPE NODE NAME','mu');
+    rows.forEach((l,i)=>ap(`${l.prog.slice(0,9).padEnd(9)} ${String(l.pid).padStart(6)} ${l.user.padEnd(8)} ${String(3+i%7).padStart(2)}u  IPv4  TCP *:${l.port} (LISTEN)`));
   },
 
-  env(args){
-    const joined=args.join(' ');
-    let all;
-    if(activeTab==='db'){
-      all=[
-        'SAPSYSTEMNAME=S4H','SAPSYSTEM=00',`SAPGLOBALHOST=${DB_HOST}`,
-        'HDB_NR=00','HANA_SID=S4H',
-        'DIR_INSTANCE=/usr/sap/S4H/HDB00',
-        'DIR_EXECUTABLE=/usr/sap/S4H/HDB00/exe',
-        'SECUDIR=/usr/sap/S4H/HDB00/exe/sec',
-        'PATH=/usr/sap/S4H/HDB00/exe:/hana/shared/S4H/hdbclient:/usr/local/bin:/usr/bin:/bin',
-        `HOME=/home/${user}`,'SHELL=/bin/bash','LANG=en_US.UTF-8',
-        'LD_LIBRARY_PATH=/usr/sap/S4H/HDB00/exe',
-        'HDBSQL_PATH=/hana/shared/S4H/hdbclient',
-      ];
-    }else{
-      all=[...getApEnv(),`HOME=/home/${user}`];
-    }
-    const pat=(joined.match(/grep\s+(\S+)/)||[])[1]||'';
-    (pat?all.filter(e=>e.toLowerCase().includes(pat.toLowerCase())):all).forEach(l=>ap(l));
+  env(){getEnvList().forEach(l=>ap(l));},
+
+  echo(args){
+    // $VAR / ${VAR} 를 현재 서버 환경변수로 치환 (정의되지 않은 변수는 빈 문자열)
+    const env=Object.fromEntries(getEnvList().map(e=>{const i=e.indexOf('=');return[e.slice(0,i),e.slice(i+1)];}));
+    ap(args.map(a=>a.replace(/\$\{?(\w+)\}?/g,(m,k)=>env[k]!==undefined?env[k]:'')).join(' '));
   },
 
   su(args){
-    const t=(args.join(' ').replace(/-/g,' ').trim().split(/\s+/).pop())||'root';
-    const valid=activeTab==='db'?['s4hdb01adm','root']:['s4hadm','root'];
-    if(valid.includes(t)){
+    const t=args.filter(a=>!a.startsWith('-')).pop()||'root';
+    if(['s4hadm','root'].includes(t)){
       user=t;
-      cwd=t==='root'?'/root':(activeTab==='db'?'/home/s4hdb01adm':'/home/s4hadm');
+      cwd=homeOf(t);
       up();
-      ap(`[${t}@${HOST} ${cwd.split('/').pop()}]`,'su');
+      ap(`[${t}@${HOST} ${t==='root'?'~':cwd.split('/').pop()}]`,'su');
     }else ap(`su: user ${t} does not exist`,'er');
   },
 
   exit(){
-    const defaultUser=activeTab==='db'?'s4hdb01adm':'s4hadm';
-    const defaultHome=activeTab==='db'?'/home/s4hdb01adm':'/home/s4hadm';
-    if(user!==defaultUser){user=defaultUser;cwd=defaultHome;up();ap('logout','mu');}
+    if(user!=='s4hadm'){user='s4hadm';cwd=homeOf(user);up();ap('logout','mu');}
     else ap('(세션 종료 불가 — 시뮬레이터)','mu');
   },
 
@@ -1658,32 +1799,33 @@ const CMDS={
   startsap(args){
     if(activeTab!=='ap'){ap('bash: startsap: command not found','er');return;}
     if(sapOn){ap('SAP system already started','wa');return;}
-    const _srv=activeServer; // 타이머 완료 전 탭 전환 방지용 캡처
-    ap('NOTE: startsap is deprecated. Consider using: sapcontrol -nr 00 -function StartSystem','wa');
+    const _srv=activeServer,inst=apInst(); // 타이머 완료 전 서버 전환 대비 캡처
+    ap(`NOTE: startsap is deprecated. Consider using: sapcontrol -nr ${inst.nr} -function StartSystem`,'wa');
     ap('Starting SAP System S4H ...');
     ap('Checking smda97 ... not running','mu');
     setTimeout(()=>{
-      ap('Starting instance ASCS01');
+      if(_srv==='ap1')apS(_srv,'Starting instance ASCS01'); // ASCS 는 AP1 에만 존재
       setTimeout(()=>{
-        ap('  Message Server .... ok','su');
-        ap('  Enqueue Server .... ok','su');
-        ap('Starting instance D00');
+        if(_srv==='ap1'){
+          apS(_srv,'  Message Server .... ok','su');
+          apS(_srv,'  Enqueue Server .... ok','su');
+        }
+        apS(_srv,`Starting instance ${inst.name}`);
         setTimeout(()=>{
-          ap('  Dispatcher     .... ok','su');
-          ap('  ICM            .... ok','su');
-          if(!dbOn){
-            // DB가 정지 상태면 Work Process가 DB 접속 실패로 기동 불가
-            ap('  Work Processes .... failed','er');
-            ap('ERROR: db_connect (s4hdb01.corp.com:30015) failed — HANA not running','er');
-            ap('ERROR: Startup of work processes FAILED','er');
-            ap('Stopping instance D00 due to startup error ...','wa');
-            ap('SAP System S4H start FAILED. (DB를 먼저 기동하십시오)','er');
+          apS(_srv,'  Dispatcher     .... ok','su');
+          apS(_srv,'  ICM            .... ok','su');
+          if(!db1On){
+            // DB(Primary)가 정지 상태면 Work Process가 DB 접속 실패로 기동 불가
+            apS(_srv,'  Work Processes .... failed','er');
+            apS(_srv,'ERROR: db_connect (s4hdb01.corp.com:30015) failed — HANA not running','er');
+            apS(_srv,'ERROR: Startup of work processes FAILED','er');
+            apS(_srv,`Stopping instance ${inst.name} due to startup error ...`,'wa');
+            apS(_srv,'SAP System S4H start FAILED. (DB를 먼저 기동하십시오)','er');
             return;
           }
-          ap('  Work Processes .... ok','su');
-          ap('SAP System S4H started.','su');
-          sapOn=true;
-          if(_srv==='ap1')ap1On=true; else ap2On=true;
+          apS(_srv,'  Work Processes .... ok','su');
+          apS(_srv,'SAP System S4H started.','su');
+          setSapState(_srv,true);
         },700);
       },600);
     },400);
@@ -1692,18 +1834,17 @@ const CMDS={
   stopsap(){
     if(activeTab!=='ap'){ap('bash: stopsap: command not found','er');return;}
     if(!sapOn){ap('SAP system already stopped','wa');return;}
-    const _srv=activeServer; // 타이머 완료 전 탭 전환 방지용 캡처
-    ap('NOTE: stopsap is deprecated. Consider using: sapcontrol -nr 00 -function StopSystem','wa');
+    const _srv=activeServer,inst=apInst(); // 타이머 완료 전 서버 전환 대비 캡처
+    ap(`NOTE: stopsap is deprecated. Consider using: sapcontrol -nr ${inst.nr} -function StopSystem`,'wa');
     ap('Stopping SAP System S4H ...');
     setTimeout(()=>{
-      ap('  Stopping Work Processes .... stopped','wa');
-      ap('  Stopping ICM            .... stopped','wa');
-      ap('  Stopping Dispatcher     .... stopped','wa');
+      apS(_srv,'  Stopping Work Processes .... stopped','wa');
+      apS(_srv,'  Stopping ICM            .... stopped','wa');
+      apS(_srv,'  Stopping Dispatcher     .... stopped','wa');
       setTimeout(()=>{
-        ap('  Stopping ASCS01         .... stopped','wa');
-        ap('SAP System S4H stopped.','su');
-        sapOn=false;
-        if(_srv==='ap1')ap1On=false; else ap2On=false;
+        if(_srv==='ap1')apS(_srv,'  Stopping ASCS01         .... stopped','wa');
+        apS(_srv,'SAP System S4H stopped.','su');
+        setSapState(_srv,false);
       },600);
     },500);
   },
@@ -1712,28 +1853,56 @@ const CMDS={
     const joined=args.join(' ');
     const func=(joined.match(/-function\s+(\S+)/)||[])[1]||'';
     const param=(joined.match(/-function\s+\S+\s+(\S+)/)||[])[1]||'';
+    const nr=(joined.match(/-nr\s+(\S+)/)||[])[1];
     const now=new Date();
     const ts=`${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
     const echo=()=>{ap(ts);ap(func);};
+    const _srv=activeServer; // 타이머 완료 전 서버 전환 대비 캡처
+    const refused=()=>{
+      ap('FAIL: NIECONN_REFUSED (Connection refused), NiRawConnect failed in plugin_fopen()','er');
+      ap('sapcontrol: exit status: 1','er');
+    };
+    if(!func){ap('사용법: sapcontrol -nr <인스턴스번호> -function <FunctionName>','wa');return;}
+
+    // 인스턴스 번호 검증 — sapcontrol 은 해당 호스트의 sapstartsrv(포트 5<NR>13)에 접속한다.
+    // 그 번호의 인스턴스가 이 호스트에 없으면 접속 자체가 거부된다.
+    const validNr={ap1:['00','01'],ap2:['01'],db1:['00'],db2:['00']}[_srv]||['00'];
+    if(nr!==undefined&&!validNr.includes(nr)){
+      echo();refused();
+      ap(`(${HOST} 에는 ${nr}번 인스턴스가 없습니다 — 이 호스트의 인스턴스 번호: ${validNr.join(', ')})`,'mu');
+      return;
+    }
+
+    // GetSystemInstanceList — AP/DB 어느 인스턴스에서 실행해도 시스템 전체 목록 반환
+    const sysRows=()=>{
+      const rows=[
+        'hostname,  instanceNr, httpPort, httpsPort, startPriority, features,               dispstatus',
+        `s4happ01,  01,         50113,    50114,     2,             MESSAGESERVER|ENQUE,     ${ap1On?'GREEN':'GRAY'}`,
+        `s4happ01,  00,         50013,    50014,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap1On?'GREEN':'GRAY'}`,
+        `s4hdb01,   00,         50013,    50014,     1,             HDB|HDB_WORKER|PRIMARY,  ${db1On?'GREEN':'GRAY'}`,
+      ];
+      if(haMode)rows.push(
+        `s4happ02,  01,         50113,    50114,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap2On?'GREEN':'GRAY'}`,
+        `s4hdb02,   00,         50013,    50014,     1,             HDB|HDB_WORKER|SECONDARY,${db2On?'GREEN':'GRAY'}`,
+      );
+      return rows;
+    };
 
     /* ── DB 서버 (HANA 인스턴스 제어) ── */
     if(activeTab==='db'){
-      // Start / Stop 은 dbOn 상태와 무관하게 항상 시도 가능
-      if(func==='Start'||func==='StartSystem'){
+      if(func==='Start'||func==='StartSystem'||func==='StartWait'){
         echo();
         if(dbOn){ap('OK','su');ap('Instance is already running','wa');return;}
-        const _srv=activeServer;
         ap('OK','su');
         ap('Starting SAP HANA instance HDB00 ...','in');
         setTimeout(()=>{
-          ap('  hdbdaemon         .... started','su');
+          apS(_srv,'  hdbdaemon         .... started','su');
           setTimeout(()=>{
-            ap('  hdbnameserver     .... started','su');
-            ap('  hdbindexserver    .... started','su');
-            ap('  hdbwebdispatcher  .... started','su');
-            ap('SAP HANA HDB00 started successfully.','su');
-            dbOn=true;
-            if(_srv==='db1')db1On=true; else db2On=true;
+            apS(_srv,'  hdbnameserver     .... started','su');
+            apS(_srv,'  hdbindexserver    .... started','su');
+            apS(_srv,'  hdbwebdispatcher  .... started','su');
+            apS(_srv,'SAP HANA HDB00 started successfully.','su');
+            setDbState(_srv,true);
           },700);
         },400);
         return;
@@ -1741,27 +1910,28 @@ const CMDS={
       if(func==='Stop'||func==='StopSystem'||func==='StopWait'){
         echo();
         if(!dbOn){ap('OK','su');ap('Instance is already stopped','wa');return;}
-        const _srv=activeServer;
         ap('OK','su');
         ap('Stopping SAP HANA instance HDB00 ...','in');
         setTimeout(()=>{
-          ap('  hdbwebdispatcher  .... stopped','wa');
-          ap('  hdbindexserver    .... stopped','wa');
-          ap('  hdbnameserver     .... stopped','wa');
-          ap('  hdbdaemon         .... stopped','wa');
-          ap('SAP HANA HDB00 stopped.','su');
-          dbOn=false;
-          if(_srv==='db1')db1On=false; else db2On=false;
+          apS(_srv,'  hdbwebdispatcher  .... stopped','wa');
+          apS(_srv,'  hdbindexserver    .... stopped','wa');
+          apS(_srv,'  hdbnameserver     .... stopped','wa');
+          apS(_srv,'  hdbdaemon         .... stopped','wa');
+          apS(_srv,'SAP HANA HDB00 stopped.','su');
+          setDbState(_srv,false);
         },800);
         return;
       }
-      // 기타 function: HANA가 정지 상태면 연결 불가 (GetSystemInstanceList 제외)
-      if(!dbOn&&func!=='GetSystemInstanceList'){
-        ap('FAIL: NIECONN_REFUSED (Connection refused)','er');
-        ap('sapcontrol: exit status: 3','er');return;
-      }
       echo();
       if(func==='GetProcessList'){
+        // sapstartsrv 는 HANA 정지 중에도 응답한다 — 정지 시 hdbdaemon 한 줄만 GRAY/Stopped
+        if(!dbOn){
+          apl(['OK',
+            'name, description, dispstatus, textstatus, starttime, elapsedtime, pid',
+            'hdbdaemon, HDB Daemon, GRAY, Stopped, , , 34765',
+          ],'wa');
+          return;
+        }
         apl(['OK',
           'name,                description,          dispstatus, textstatus, starttime,           elapsedtime, pid',
           'hdbdaemon,           HDB Daemon,           GREEN,      Running,    2026 04 23 06:20:01,  338:22:16,   34765',
@@ -1772,25 +1942,7 @@ const CMDS={
           'hdbwebdispatcher,    HDB Web Dispatcher,   GREEN,      Running,    2026 04 23 06:20:11,  338:22:06,   34892',
         ],'su');
       }else if(func==='GetSystemInstanceList'){
-        const rows=[
-          'hostname,  instanceNr, httpPort, httpsPort, startPriority, features,               dispstatus',
-          `s4happ01,  01,         50113,    50114,     2,             MESSAGESERVER|ENQUE,     ${ap1On?'GREEN':'GRAY'}`,
-          `s4happ01,  00,         50013,    50014,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap1On?'GREEN':'GRAY'}`,
-          `s4hdb01,   00,         50013,    50014,     1,             HDB|HDB_WORKER|PRIMARY,  ${db1On?'GREEN':'GRAY'}`,
-        ];
-        if(haMode)rows.push(
-          `s4happ02,  01,         50113,    50114,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap2On?'GREEN':'GRAY'}`,
-          `s4hdb02,   00,         50013,    50014,     1,             HDB|HDB_WORKER|SECONDARY,${db2On?'GREEN':'GRAY'}`,
-        );
-        apl(['OK',...rows],dbOn?'su':'wa');
-      }else if(func==='GetAlertTree'){
-        apl(['OK',
-          'NameServerMemory,   ,  , 72,  %',
-          'IndexServerMemory,  ,  , 65,  %',
-          'DataVolumeUsage,    ,  , 24,  %',
-          'LogVolumeUsage,     ,  , 12,  %',
-          'BackupAge,          ,  , 7,   hours',
-        ],'su');
+        apl(['OK',...sysRows()],dbOn?'su':'wa');
       }else if(func==='GetVersionInfo'){
         apl(['OK',
           'BuildVersion:   2.00.067.00.1685702766',
@@ -1807,28 +1959,53 @@ const CMDS={
         };
         ap('OK','su');
         ap(`${param} = ${pv[param]||'(파라미터 없음)'}`);
-      }else if(!func){
-        ap('사용법: sapcontrol -nr 00 -function <FunctionName>','wa');
+      }else if(func==='GetAlertTree'){
+        if(!dbOn){refused();return;}
+        apl(['OK',
+          'NameServerMemory,   ,  , 72,  %',
+          'IndexServerMemory,  ,  , 65,  %',
+          'DataVolumeUsage,    ,  , 24,  %',
+          'LogVolumeUsage,     ,  , 12,  %',
+          'BackupAge,          ,  , 7,   hours',
+        ],'su');
       }else{
         ap(`FAIL: method '${func}' not found`,'er');
       }
       return;
     }
 
-    /* ── AP 서버 (ABAP 인스턴스 제어) ── */
+    /* ── AP 서버 ── */
+    const inst=apInst(_srv);
+
+    // AP1 의 -nr 01 = ASCS01 (메시지 서버 + 엔큐 서버). ABAP 인스턴스는 -nr 00.
+    if(_srv==='ap1'&&nr==='01'){
+      echo();
+      if(func==='GetProcessList'){
+        apl(['OK',
+          'name, description, dispstatus, textstatus, starttime, elapsedtime, pid',
+          sapOn?'msg_server, MessageServer, GREEN, Running, 2026 04 23 06:20:05, 338:22:12, 28465':'msg_server, MessageServer, GRAY, Stopped, , , 28465',
+          sapOn?'enq_server, Enqueue Server 2, GREEN, Running, 2026 04 23 06:20:05, 338:22:12, 28466':'enq_server, Enqueue Server 2, GRAY, Stopped, , , 28466',
+        ],sapOn?'':'wa');
+      }else if(func==='GetSystemInstanceList'){
+        apl(['OK',...sysRows()],sapOn?'su':'wa');
+      }else{
+        ap('(시뮬레이터: ASCS01(-nr 01)은 GetProcessList / GetSystemInstanceList 만 지원합니다 — ABAP 인스턴스는 -nr 00)','wa');
+      }
+      return;
+    }
+
     if(func==='Start'||func==='StartSystem'||func==='StartWait'){
       echo();
       if(sapOn){ap('OK','su');ap('Instance is already running','wa');return;}
       ap('OK','su');
-      ap('Starting SAP instance D00 ...','in');
+      ap(`Starting SAP instance ${inst.name} ...`,'in');
       setTimeout(()=>{
-        ap('  Dispatcher     .... started','su');
+        apS(_srv,'  Dispatcher     .... started','su');
         setTimeout(()=>{
-          if(!dbOn){ap('  Work Processes .... failed (DB not running)','er');ap('FAIL: Startup of work processes failed','er');return;}
-          ap('  Work Processes .... started','su');
-          ap('SAP instance D00 started.','su');
-          sapOn=true;
-          if(activeServer==='ap1')ap1On=true; else ap2On=true;
+          if(!db1On){apS(_srv,'  Work Processes .... failed (DB not running)','er');apS(_srv,'FAIL: Startup of work processes failed','er');return;}
+          apS(_srv,'  Work Processes .... started','su');
+          apS(_srv,`SAP instance ${inst.name} started.`,'su');
+          setSapState(_srv,true);
         },700);
       },500);
       return;
@@ -1838,28 +2015,34 @@ const CMDS={
       if(!sapOn){ap('OK','su');ap('Instance is already stopped','wa');return;}
       ap('OK','su');
       setTimeout(()=>{
-        ap('  Work Processes .... stopped','wa');
-        ap('  ICM            .... stopped','wa');
-        ap('  Dispatcher     .... stopped','wa');
-        ap('SAP instance D00 stopped.','su');
-        sapOn=false;
-        if(activeServer==='ap1')ap1On=false; else ap2On=false;
+        apS(_srv,'  Work Processes .... stopped','wa');
+        apS(_srv,'  ICM            .... stopped','wa');
+        apS(_srv,'  Dispatcher     .... stopped','wa');
+        apS(_srv,`SAP instance ${inst.name} stopped.`,'su');
+        setSapState(_srv,false);
       },600);
       return;
     }
     if(func==='RestartService'){
       echo();
       ap('OK','su');
-      ap(`Restarting sapstartsrv on host ${AP_HOST} ...`);
+      ap(`Restarting sapstartsrv on host ${HOST} ...`);
       ap('sapstartsrv restarted (PID 28470 → 29021)','su');
       return;
     }
-    if(!sapOn&&func!=='GetSystemInstanceList'){
-      ap('FAIL: NIECONN_REFUSED (Connection refused)','er');
-      ap('sapcontrol: exit status: 3','er');return;
-    }
     echo();
     if(func==='GetProcessList'){
+      // sapstartsrv 는 인스턴스 정지 중에도 응답한다 — 정지 시 전 프로세스 GRAY/Stopped (NIECONN_REFUSED 아님)
+      if(!sapOn){
+        apl(['OK',
+          'name, description, dispstatus, textstatus, starttime, elapsedtime, pid',
+          'disp+work, Dispatcher,   GRAY, Stopped, , , 28472',
+          'igswd_mt,  IGS Watchdog, GRAY, Stopped, , , 28481',
+          'gwrd,      Gateway,      GRAY, Stopped, , , 28483',
+          'icman,     ICM,          GRAY, Stopped, , , 28490',
+        ],'wa');
+        return;
+      }
       const wpStatus=dbOn?'GREEN':'YELLOW'; // sapcontrol dispstatus는 GREEN/YELLOW/GRAY만 존재 — DB 미연결 시 프로세스는 기동돼 있으나 YELLOW (SAP KBA 3303514/2237021)
       const wpText=dbOn?'Running':'Waiting for DB';
       apl(['OK',
@@ -1871,55 +2054,47 @@ const CMDS={
       ],dbOn?'':'wa');
       if(!dbOn)ap('(WP가 DB 접속 대기 중 — DB 서버를 기동하십시오)','er');
     }else if(func==='GetSystemInstanceList'){
-      const rows=[
-        'hostname,  instanceNr, httpPort, httpsPort, startPriority, features,               dispstatus',
-        `s4happ01,  01,         50113,    50114,     2,             MESSAGESERVER|ENQUE,     ${ap1On?'GREEN':'GRAY'}`,
-        `s4happ01,  00,         50013,    50014,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap1On?'GREEN':'GRAY'}`,
-        `s4hdb01,   00,         50013,    50014,     1,             HDB|HDB_WORKER|PRIMARY,  ${db1On?'GREEN':'GRAY'}`,
-      ];
-      if(haMode)rows.push(
-        `s4happ02,  01,         50113,    50114,     3,             ABAP|GATEWAY|ICMAN|IGS,  ${ap2On?'GREEN':'GRAY'}`,
-        `s4hdb02,   00,         50013,    50014,     1,             HDB|HDB_WORKER|SECONDARY,${db2On?'GREEN':'GRAY'}`,
-      );
-      apl(['OK',...rows],sapOn?'su':'wa');
-    }else if(func==='GetAlertTree'){
-      apl(['OK',
-        'ActualResponsetime,  ,  , 42, ms',
-        'FreeMemory,          ,  , 71, %',
-        'CPULoad,             ,  , 12, %',
-        'DiaWPs,              ,  , 6/6, available',
-      ],'su');
+      apl(['OK',...sysRows()],sapOn?'su':'wa');
     }else if(func==='ParameterValue'){
       const pv={'rdisp/wp_no_dia':'6','rdisp/wp_no_btc':'3',
         'icm/server_port_0':'PROT=HTTP,PORT=8000','em/initial_size_MB':'4096'};
       ap('OK','su');
       ap(`${param} = ${pv[param]||'(파라미터 없음)'}`);
-    }else if(func==='ABAPGetWPTable'){
-      apl(['OK',
-        'No, Typ, Pid,   Status, Reason, Start, Err, Sem,  Cpu,   Time,  Program,      Client, User,     Action, Table',
-        ...WP_DATA.map(r=>`${r.no}, ${r.ty.padEnd(3)}, ${r.pid}, ${r.st.padEnd(6)},       , 2:07,    0,   0, ${r.cpu},  ${r.time},  ${r.prg.padEnd(12)},  ${r.cl},    ${r.usr.padEnd(8)},  ,`),
-      ]);
-    }else if(func==='GetQueueStatistic'){
-      apl(['OK',
-        'Typ, Now, High, Max, Writes, Reads',
-        'DIA,   0,    3,  50,    142,   142',
-        'UPD,   0,    1,  50,     28,    28',
-        'BTC,   0,    1,  50,     17,    17',
-        'SPO,   0,    0,  50,      4,     4',
-        'UPD2,  0,    0,  50,      2,     2',
-      ],'su');
-    }else if(func==='ABAPReadSyslog'){
-      const syslogTs=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
-      apl(['OK',
-        'Time,            MsgNo, Type, TD, Group,   Program,    Host,     Message',
-        `${syslogTs}, 0051,  W,    ,  dialog,  SAPMV45A,   s4happ01, Transaction cancelled by user`,
-        `${syslogTs}, 0000,  I,    ,  system,  RSBDCSUB,   s4happ01, Batch job RSSNAPDL started`,
-        `${syslogTs}, 0516,  E,    ,  update,  ,           s4happ01, Update terminated (UPD error)`,
-      ]);
     }else if(func==='GetEnvironment'){
       apl(['OK',...getApEnv()]);
-    }else if(!func){
-      ap('사용법: sapcontrol -nr 00 -function <FunctionName>','wa');
+    }else if(['GetAlertTree','ABAPGetWPTable','GetQueueStatistic','ABAPReadSyslog'].includes(func)){
+      // 디스패처/ABAP 에 접속해야 하는 함수 — 인스턴스 정지 시 접속 거부
+      if(!sapOn){refused();return;}
+      if(func==='GetAlertTree'){
+        apl(['OK',
+          'ActualResponsetime,  ,  , 42, ms',
+          'FreeMemory,          ,  , 71, %',
+          'CPULoad,             ,  , 12, %',
+          'DiaWPs,              ,  , 6/6, available',
+        ],'su');
+      }else if(func==='ABAPGetWPTable'){
+        apl(['OK',
+          'No, Typ, Pid,   Status, Reason, Start, Err, Sem,  Cpu,   Time,  Program,      Client, User,     Action, Table',
+          ...WP_DATA.map(r=>`${r.no}, ${r.ty.padEnd(3)}, ${r.pid}, ${r.st.padEnd(6)},       , 2:07,    0,   0, ${r.cpu},  ${r.time},  ${r.prg.padEnd(12)},  ${r.cl},    ${r.usr.padEnd(8)},  ,`),
+        ]);
+      }else if(func==='GetQueueStatistic'){
+        apl(['OK',
+          'Typ, Now, High, Max, Writes, Reads',
+          'DIA,   0,    3,  50,    142,   142',
+          'UPD,   0,    1,  50,     28,    28',
+          'BTC,   0,    1,  50,     17,    17',
+          'SPO,   0,    0,  50,      4,     4',
+          'UPD2,  0,    0,  50,      2,     2',
+        ],'su');
+      }else{
+        const syslogTs=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+        apl(['OK',
+          'Time,            MsgNo, Type, TD, Group,   Program,    Host,     Message',
+          `${syslogTs}, 0051,  W,    ,  dialog,  SAPMV45A,   ${HOST}, Transaction cancelled by user`,
+          `${syslogTs}, 0000,  I,    ,  system,  RSBDCSUB,   ${HOST}, Batch job RSSNAPDL started`,
+          `${syslogTs}, 0516,  E,    ,  update,  ,           ${HOST}, Update terminated (UPD error)`,
+        ]);
+      }
     }else{
       ap(`FAIL: method '${func}' not found`,'er');
     }
@@ -1943,7 +2118,7 @@ const CMDS={
   R3trans(args){
     if(activeTab!=='ap'){ap('bash: R3trans: command not found','er');return;}
     if(args[0]==='-d'){
-      ap('This is R3trans version 6.26 (release 753 - 14.02.26 - 12:33:22).');
+      ap('This is R3trans version 6.26 (release 793 - 15.01.24 - 03:22:41).');
       ap('unicode enabled version');
       // R3trans는 DB에 직접 접속 — SAP 기동 여부와 무관하게 dbOn 체크
       if(dbOn){
@@ -1961,9 +2136,12 @@ const CMDS={
   lgtst(){
     if(activeTab!=='ap'){ap('bash: lgtst: command not found','er');return;}
     ap(`Getting information about message server ${AP_HOST} / sapmsS4H ...`);
-    if(sapOn){
+    if(ap1On){ // 메시지 서버(ASCS01)는 AP1 에 있다
       apl([`MSG server on host ${AP_HOST}, service sapmsS4H, sysid S4H`,
-        'Active clients:',`  s4happ01 (10.10.1.51)  00  Active`],'su');
+        'Active clients:',
+        ...(ap1On?['  s4happ01 (10.10.1.51)  00  Active']:[]),
+        ...(haMode&&ap2On?['  s4happ02 (10.10.1.53)  01  Active']:[]),
+      ],'su');
       ap('lgtst finished successfully','su');
     }else{
       ap('Error: cannot connect to message server','er');
@@ -1973,7 +2151,8 @@ const CMDS={
   sappfpar(args){
     if(activeTab!=='ap'){ap('bash: sappfpar: command not found','er');return;}
     const joined=args.join(' ');
-    const pf=(joined.match(/pf=(\S+)/)||[])[1]||'/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01';
+    const inst=apInst();
+    const pf=(joined.match(/pf=(\S+)/)||[])[1]||`/usr/sap/S4H/SYS/profile/${inst.profile}`;
     const PARAMS={
       'rdisp/wp_no_dia':'6','rdisp/wp_no_btc':'3','rdisp/wp_no_spo':'2',
       'rdisp/wp_no_upd':'1','rdisp/wp_no_up2':'1',
@@ -1982,7 +2161,7 @@ const CMDS={
       'icm/server_port_1':'PROT=HTTPS,PORT=44300',
       'rdisp/max_wprun_time':'600',
       'login/system_client':'000',
-      'SAPGLOBALHOST':AP_HOST,'SAPSYSTEMNAME':'S4H','SAPSYSTEM':'00',
+      'SAPGLOBALHOST':AP_HOST,'SAPSYSTEMNAME':'S4H','SAPSYSTEM':inst.nr,
     };
     if(args[0]==='check'){
       ap(`sappfpar: parameter check`);
@@ -2009,19 +2188,19 @@ const CMDS={
     const sub=args[0]||'';
     if(sub==='-s'){
       apl([
-        `SAP OS Collector running on ${AP_HOST}`,
+        `SAP OS Collector running on ${HOST}`,
         `  PID              : 24315`,
         `  Version          : 753, patch 1801, changelist 1943799`,
         `  Collection interval: 60 seconds`,
         `  OS type          : Linux`,
-        `  Data file        : /usr/sap/S4H/D00/work/saposcol.data`,
+        `  Data file        : /usr/sap/S4H/${apInst().name}/work/saposcol.data`,
       ],'su');
     }else if(sub==='-k'){
       ap('saposcol: stopping OS Collector (PID 24315) ...','wa');
       ap('saposcol: stopped.','su');
     }else if(sub==='-d'){
       apl([
-        `SAP OS Collector — Detailed Status on ${AP_HOST}`,
+        `SAP OS Collector — Detailed Status on ${HOST}`,
         `  OS type        : Linux 5.14.21 x86_64`,
         `  CPU(s)         : 8`,
         `  CPU load (1m)  : 1.23`,
@@ -2037,23 +2216,6 @@ const CMDS={
     }
   },
 
-  'disp+work'(args){
-    if(activeTab!=='ap'){ap('bash: disp+work: command not found','er');return;}
-    if(args[0]==='-V'){
-      apl([
-        'disp+work version 7530 (release 753 - 14.02.26 - 12:33:22)',
-        'compilation mode: UNICODE',
-        'SAP_BASIS: 756    SAP_ABA: 756',
-        `kernel id    : linuxx86_64_753`,
-        `build on     : suse-15 x86_64    cc5.5.0`,
-        `build time   : Feb 14 2026 12:33:22`,
-        `patch number : 900`,
-      ]);
-    }else{
-      ap(`disp+work: option '${args[0]||''}'은 지원하지 않습니다. (-V 옵션으로 버전 확인)`,'wa');
-    }
-  },
-
   /* ─── DB 전용 명령어 ─────────────────────── */
 
   HDB(args){
@@ -2061,44 +2223,42 @@ const CMDS={
     const sub=args[0]||'';
     if(sub==='start'){
       if(dbOn){ap('HANA system already started','wa');return;}
-      const _srv=activeServer; // race condition 방지
+      const _srv=activeServer; // 타이머 완료 전 서버 전환 대비 캡처
       ap(`Starting SAP HANA Database version 2.00.067 ...`);
       setTimeout(()=>{
-        ap('  hdbdaemon         .... started (PID 34765)','su');
+        apS(_srv,'  hdbdaemon         .... started (PID 34765)','su');
         setTimeout(()=>{
-          ap('  hdbnameserver     .... started (PID 34766)','su');
-          ap('  hdbpreprocessor   .... started (PID 34767)','su');
+          apS(_srv,'  hdbnameserver     .... started (PID 34766)','su');
+          apS(_srv,'  hdbpreprocessor   .... started (PID 34767)','su');
           setTimeout(()=>{
-            ap('  hdbindexserver    .... started (PID 34890)','su');
-            ap('  hdbstatisticsserver .... started (PID 34891)','su');
-            ap('  hdbwebdispatcher  .... started (PID 34892)','su');
-            ap('SAP HANA Database S4H started.','su');
-            dbOn=true;
-            if(_srv==='db1')db1On=true; else db2On=true;
+            apS(_srv,'  hdbindexserver    .... started (PID 34890)','su');
+            apS(_srv,'  hdbstatisticsserver .... started (PID 34891)','su');
+            apS(_srv,'  hdbwebdispatcher  .... started (PID 34892)','su');
+            apS(_srv,'SAP HANA Database S4H started.','su');
+            setDbState(_srv,true);
           },700);
         },500);
       },400);
     }else if(sub==='stop'){
       if(!dbOn){ap('HANA system already stopped','wa');return;}
-      const _srv=activeServer; // race condition 방지
+      const _srv=activeServer; // 타이머 완료 전 서버 전환 대비 캡처
       ap('Stopping SAP HANA Database ...');
       setTimeout(()=>{
-        ap('  hdbwebdispatcher  .... stopped','wa');
-        ap('  hdbstatisticsserver .... stopped','wa');
-        ap('  hdbindexserver    .... stopped','wa');
+        apS(_srv,'  hdbwebdispatcher  .... stopped','wa');
+        apS(_srv,'  hdbstatisticsserver .... stopped','wa');
+        apS(_srv,'  hdbindexserver    .... stopped','wa');
         setTimeout(()=>{
-          ap('  hdbpreprocessor   .... stopped','wa');
-          ap('  hdbnameserver     .... stopped','wa');
-          ap('  hdbdaemon         .... stopped','wa');
-          ap('SAP HANA Database S4H stopped.','su');
-          dbOn=false;
-          if(_srv==='db1')db1On=false; else db2On=false;
+          apS(_srv,'  hdbpreprocessor   .... stopped','wa');
+          apS(_srv,'  hdbnameserver     .... stopped','wa');
+          apS(_srv,'  hdbdaemon         .... stopped','wa');
+          apS(_srv,'SAP HANA Database S4H stopped.','su');
+          setDbState(_srv,false);
         },600);
       },500);
     }else if(sub==='info'){
       if(!dbOn){ap('HANA system is not running','er');return;}
       apl([
-        `HDB info for: s4hdb01adm`,
+        `HDB info for: s4hadm`,
         `  pid    ppid  %cpu vsz        rss        LstChg   command`,
         `hdbdaemon is running (pid: 34765)`,
         `  34765  1     0.0  218772     12436      09:14:01  hdbdaemon --processname=hdbdaemon`,
@@ -2129,11 +2289,24 @@ const CMDS={
   hdbsql(args){
     if(activeTab!=='db'){ap('bash: hdbsql: command not found','er');return;}
     if(!dbOn){ap('* 10: error: Connection failed (HANA not running)','er');return;}
-    const joined=args.join(' ');
-    const sqlMatch=joined.match(/"([^"]+)"/)||joined.match(/'([^']+)'/);
-    const sql=(sqlMatch?sqlMatch[1]:'').toUpperCase().trim();
+    // Secondary(logreplay)는 SQL 접속을 받지 않는다 — Primary 에서 조회해야 함
+    if(activeServer==='db2'){
+      ap("* -10709: Connection failed (RTE:[89006] System call 'connect' failed, rc=111:Connection refused {10.10.1.54:30015})",'er');
+      ap('(Secondary 사이트는 operation mode=logreplay 라 SQL 접속 불가 — DB1(Primary) 탭에서 조회하세요)','mu');
+      return;
+    }
+    // 옵션(-i 00 -u USER -p PW -d DB -U KEY -n host:port …)을 건너뛴 나머지가 SQL 문
+    const optWithVal=new Set(['-i','-u','-p','-d','-U','-n','-o','-I','-c']);
+    const rest=[];
+    for(let i=0;i<args.length;i++){
+      if(optWithVal.has(args[i])){i++;continue;}
+      if(args[i].startsWith('-'))continue;
+      rest.push(args[i]);
+    }
+    const sqlRaw=rest.join(' ').trim();
+    const sql=sqlRaw.toUpperCase();
 
-    ap(`hdbsql S4H=> ${sqlMatch?sqlMatch[0]:''}`,'mu');
+    ap(`hdbsql S4H=> ${sqlRaw}`,'mu');
 
     if(sql.includes('M_SERVICES')){
       apl([
@@ -2148,8 +2321,8 @@ const CMDS={
     }else if(sql.includes('M_DATABASES')){
       apl([
         'DATABASE_NAME  DESCRIPTION  ACTIVE_STATUS  OS_USER      OS_GROUP  RESTART_MODE',
-        'SYSTEMDB       SystemDB     YES            s4hdb01adm   sapsys    DEFAULT',
-        'S4H            S4H          YES            s4hdb01adm   sapsys    DEFAULT',
+        'SYSTEMDB       SystemDB     YES            s4hadm       sapsys    DEFAULT',
+        'S4H            S4H          YES            s4hadm       sapsys    DEFAULT',
         '2 rows selected (execution time: 2.841 msec)','','OK','',
       ]);
     }else if(sql.includes('M_DISK_USAGE')){
@@ -2218,9 +2391,8 @@ const CMDS={
   hdbcons(args){
     if(activeTab!=='db'){ap('bash: hdbcons: command not found','er');return;}
     if(!dbOn){ap('hdbcons: cannot connect to indexserver (HANA not running)','er');return;}
-    const joined=args.join(' ');
-    const cmdMatch=joined.match(/"([^"]+)"/)||joined.match(/'([^']+)'/);
-    const cmd=(cmdMatch?cmdMatch[1]:'').toLowerCase().trim();
+    const cmd=args.join(' ').toLowerCase().trim(); // 따옴표는 토크나이저가 제거
+    const isSecondary=activeServer==='db2';
 
     ap(`hdbcons version 2.00.067`,'mu');
     ap('⚠ hdbcons는 전문가 전용 도구입니다. 프로덕션 환경에서 잘못된 명령 실행 시 시스템 장애가 발생할 수 있습니다.','wa');
@@ -2229,9 +2401,9 @@ const CMDS={
       apl([
         '> replication info',
         '────────────────────────────────────────',
-        '  Replication Mode   : PRIMARY',
+        `  Replication Mode   : ${isSecondary?'SYNC (secondary)':'PRIMARY'}`,
         '  Replication Status : ACTIVE',
-        '  Secondary Site     : s4hdb02 (ASYNC)',
+        isSecondary?'  Primary Site       : s4hdb01 (SITE_1)':'  Secondary Site     : s4hdb02 (SYNC)', // hdbnsutil -sr_state 와 동일하게 SYNC
         '  Replication Lag    : 0.5 sec',
         '  Last Sync Time     : 2026-05-08 09:41:55',
         '  Log Position       : 1234567',
@@ -2250,8 +2422,8 @@ const CMDS={
     if(activeTab!=='db'){ap('bash: hdbuserstore: command not found','er');return;}
     const sub=args[0]||'', key=args[1]||'';
     const header=()=>{
-      ap(`DATA FILE       : /home/${user}/.hdb/${DB_HOST}/SSFS_HDB.DAT`);
-      ap(`KEY FILE        : /home/${user}/.hdb/${DB_HOST}/SSFS_HDB.KEY`);
+      ap(`DATA FILE       : ${homeOf(user)}/.hdb/${HOST}/SSFS_HDB.DAT`);
+      ap(`KEY FILE        : ${homeOf(user)}/.hdb/${HOST}/SSFS_HDB.KEY`);
       ap('');
     };
     if(sub==='list'){
@@ -2289,14 +2461,8 @@ const CMDS={
     const skipIdx=new Set(cArg>=0?[cArg,cArg+1]:[]);
     const host=args.find((a,i)=>!skipIdx.has(i)&&!a.startsWith('-'))||'';
     if(!host){ap('Usage: ping [-c count] <host>','wa');return;}
-    const knownHosts={
-      's4happ01':{'ip':'10.10.1.51','fqdn':'s4happ01.corp.com'},
-      's4happ01.corp.com':{'ip':'10.10.1.51','fqdn':'s4happ01.corp.com'},
-      's4hdb01':{'ip':'10.10.1.52','fqdn':'s4hdb01.corp.com'},
-      's4hdb01.corp.com':{'ip':'10.10.1.52','fqdn':'s4hdb01.corp.com'},
-      's4happ02':{'ip':'10.10.1.53','fqdn':'s4happ02.corp.com'},
-      'localhost':{'ip':'127.0.0.1','fqdn':'localhost'},
-    };
+    const hi=hostInfo(host);
+    const knownHosts=hi?{[host]:{ip:hi.ip,fqdn:hi.fqdn}}:{localhost:{ip:'127.0.0.1',fqdn:'localhost'}};
     const h=knownHosts[host];
     if(!h){
       ap(`PING ${host} (unknown host)`);
@@ -2354,7 +2520,8 @@ const CMDS={
       '/usr/sap/S4H/HDB00':   '2.1G',
       '/usr/sap/S4H/HDB00/trace':'1.8G',
     };
-    const sizeMap=activeTab==='db'?DIR_SIZE_DB:DIR_SIZE_AP;
+    const baseMap=activeTab==='db'?DIR_SIZE_DB:DIR_SIZE_AP;
+    const sizeMap=new Proxy({},{get:(_,k)=>baseMap[k]||baseMap[String(k).replace(/D01/g,'D00')]}); // AP2(D01) 경로 → D00 크기표
 
     if(!FS[target]&&!isFile(target)){ap(`du: ${pathArg}: No such file or directory`,'er');return;}
     if(isFile(target)){const m=FILE_META[target];ap(`${m?(m.size_mb<1?Math.round(m.size_mb*1024)+'K':m.size_mb<1024?Math.round(m.size_mb)+'M':Math.round(m.size_mb/1024)+'G'):'4.0K'}\t${target}`);return;}
@@ -2380,7 +2547,7 @@ const CMDS={
     // AP 서버 서비스
     const AP_SVCS={
       'sapinit':{desc:'SAP System Startup/Shutdown',running:()=>sapOn},
-      'sapstartsrv_S4H_00':{desc:'SAP Start Service S4H 00',running:()=>true}, // sapstartsrv는 SAP 정지 시에도 독립 실행 유지
+      [`sapstartsrv_S4H_${apInst().nr}`]:{desc:`SAP Start Service S4H ${apInst().nr}`,running:()=>true}, // sapstartsrv는 SAP 정지 시에도 독립 실행 유지
     };
     // DB 서버 서비스
     const DB_SVCS={
@@ -2399,16 +2566,13 @@ const CMDS={
       return;
     }
     const running=info.running();
-    const statusLine=running
-      ?'   Active: \x1b[32mactive (running)\x1b[0m'
-      :'   Active: inactive (dead)';
     apl([
       `● ${svc}.service - ${info.desc}`,
       `   Loaded: loaded (/etc/init.d/${svc}; enabled)`,
       running
         ?'   Active: active (running) since ' + new Date().toISOString().replace('T',' ').slice(0,19)
         :'   Active: inactive (dead)',
-      running?`     Main PID: ${activeTab==='db'?34765:28472} (${activeTab==='db'?'hdbdaemon':'disp+work'})`:'',
+      running?`     Main PID: ${svc.startsWith('sapstartsrv')?(activeTab==='db'?'34760':'28470')+' (sapstartsrv)':activeTab==='db'?'34765 (hdbdaemon)':'28472 (disp+work)'}`:'',
       running?`   CGroup: /system.slice/${svc}.service`:'',
     ].filter(Boolean), running?'su':'wa');
     if(!running)ap('(시스템이 정지 상태입니다)','er');
@@ -2463,7 +2627,6 @@ const CMDS={
     const target=args[0]||user;
     const userMap={
       's4hadm':   {uid:1001,gid:1000,groups:'1000(sapsys) 1001(s4hadm)'},
-      's4hdb01adm':{uid:1002,gid:1000,groups:'1000(sapsys) 1002(s4hdb01adm)'},
       'root':     {uid:0,   gid:0,   groups:'0(root)'},
       'sapadm':   {uid:1003,gid:1000,groups:'1000(sapsys) 1003(sapadm)'},
     };
@@ -2477,7 +2640,6 @@ const CMDS={
     const target=args[0]||user;
     const groupMap={
       's4hadm':    `${target} : sapsys s4hadm`,
-      's4hdb01adm':`${target} : sapsys s4hdb01adm`,
       'root':      `${target} : root`,
       'sapadm':    `${target} : sapsys sapadm`,
     };
@@ -2490,11 +2652,8 @@ const CMDS={
   nslookup(args){
     const host=args[0]||'';
     if(!host){ap('Usage: nslookup <hostname>','wa');return;}
-    const dns={
-      's4happ01':'10.10.1.51','s4happ01.corp.com':'10.10.1.51',
-      's4hdb01': '10.10.1.52','s4hdb01.corp.com': '10.10.1.52',
-      's4happ02':'10.10.1.53','s4happ02.corp.com':'10.10.1.53',
-    };
+    const hi=hostInfo(host);
+    const dns=hi?{[host]:hi.ip}:{};
     ap('Server:   10.10.1.1');
     ap('Address:  10.10.1.1#53');
     ap('');
@@ -2512,40 +2671,20 @@ const CMDS={
     const host=args[0]||'';
     const port=args[1]||'';
     if(!host||!port){ap('Usage: telnet <host> <port>','wa');return;}
-    // IP 매핑
-    const ipMap={
-      's4happ01':'10.10.1.51','s4happ01.corp.com':'10.10.1.51',
-      's4happ02':'10.10.1.53','s4happ02.corp.com':'10.10.1.53',
-      's4hdb01': '10.10.1.52','s4hdb01.corp.com': '10.10.1.52',
-    };
-    const ip=ipMap[host];
-    if(!ip){
-      ap(`Trying ${host}...`);
-      ap(`telnet: connect to address ${host}: No route to host`,'er');
+    const hi=hostInfo(host);
+    if(!hi){
+      ap(`telnet: could not resolve ${host}/telnet: Name or service not known`,'er');
       return;
     }
-    ap(`Trying ${ip}...`);
-    // 포트 매핑: 기동 상태에 따라 open/closed 결정
-    const portNum=parseInt(port,10);
-    const apPorts={3200:sapOn,3300:sapOn,3600:sapOn,3601:sapOn};
-    const dbPorts={30015:dbOn,30013:dbOn,30040:dbOn,30007:dbOn};
-    let isOpen=false;
-    const isApHost=(host==='s4happ01'||host==='s4happ01.corp.com'||host==='s4happ02'||host==='s4happ02.corp.com');
-    const isDbHost=(host==='s4hdb01'||host==='s4hdb01.corp.com');
-    if(isApHost&&apPorts.hasOwnProperty(portNum)){
-      isOpen=apPorts[portNum];
-    }else if(isDbHost&&dbPorts.hasOwnProperty(portNum)){
-      isOpen=dbPorts[portNum];
-    }else{
-      // 알려지지 않은 포트 → refused
-      isOpen=false;
-    }
+    ap(`Trying ${hi.ip}...`);
+    // 대상 서버에서 실제로 LISTEN 중인 포트만 연결 성공 (netstat/lsof 와 동일 데이터)
+    const isOpen=getListeners(hi.server).some(l=>l.port===parseInt(port,10));
     if(isOpen){
       ap(`Connected to ${host}.`);
       ap(`Escape character is '^]'.`);
       ap(`Connection closed by foreign host.`,'mu');
     }else{
-      ap(`telnet: connect to address ${ip}: Connection refused`,'er');
+      ap(`telnet: connect to address ${hi.ip}: Connection refused`,'er');
     }
   },
 
@@ -2558,6 +2697,7 @@ const CMDS={
     // 알 수 없는 옵션 감지
     const knownOpts=['-e','-u'];
     const unknownOpt=args.find(a=>a.startsWith('-')&&!knownOpts.includes(a));
+    const apl=lines=>lines.forEach(l=>ap(srvFix(l))); // AP2/DB2 에서는 호스트·인스턴스명 치환
     if(unknownOpt){ap(`journalctl: invalid option -- '${unknownOpt.replace(/^-+/,'')}'`,'er');return;}
     if(service){
       // 서비스별 로그
@@ -2571,7 +2711,7 @@ const CMDS={
             `May 08 09:14:09 s4happ01 sapinit[1234]: /sapmnt mounted successfully`,
             `May 08 09:14:10 s4happ01 sapinit[1234]: SAP initialization complete`,
           ]);
-        }else if(service==='sapstartsrv_S4H_00'){
+        }else if(service===`sapstartsrv_S4H_${apInst().nr}`){
           apl([
             `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
             `May 08 09:14:02 s4happ01 sapstartsrv_S4H_00[1235]: Startup...`,
@@ -2670,7 +2810,8 @@ const CMDS={
       `kernel release                793`,
       `kernel make variant           793_REL`,
       `ABAP Load Version             4`,
-      `compiled for                  OS/390 Kernel 5.14`,
+      `compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1`,
+      `compiled for                  64 BIT`,
       `compilation mode              UNICODE`,
       `compile time                  Jan 15 2024 03:22:41`,
       `update level                  0`,
@@ -2871,7 +3012,7 @@ const QuizStorage={
   markDone(id){const d=this._load();d[id]=(d[id]||{});d[id].done=true;d[id].ts=Date.now();this._save();},
   isDone(id){return!!(this._load()[id]||{}).done;},
   getAll(){return this._load();},
-  reset(){this._data={};localStorage.removeItem(this.KEY);},
+  reset(){this._data={};try{localStorage.removeItem(this.KEY);}catch(e){/* storage 차단 환경 */}},
   stats(){
     const d=this._load();
     const total=QUIZZES.length;
@@ -2893,31 +3034,37 @@ const QuizEngine={
   start(quizId, mode='step'){
     const q=QUIZZES.find(x=>x.id===quizId);
     if(!q)return;
+    // 진행 중이던 퀴즈가 있으면 조용히 종료 (onTab/onState 가 이전 퀴즈에 반응하지 않도록)
+    this.active=false;
     this.quiz=q;
     this.mode=mode;
     this.stepIdx=0;
     this.hintShown=false;
-    this.active=true;
 
-    // initialState 적용 (서버별 플래그에도 동기화)
+    // 1) 서버 전환을 먼저 한다 — 전환이 서버별 플래그로 화면 상태를 복원하므로
+    //    initialState 는 반드시 전환 "후"에 적용해야 유실되지 않는다.
+    //    일반 퀴즈는 AP1/DB1(Primary) 기준으로 작성돼 있어, 이중화 모드에서도 그쪽으로 맞춘다.
+    if(!q.haOnly){
+      if(q.tab==='ap'&&activeServer!=='ap1')switchServer('ap1');
+      else if(q.tab==='db'&&activeServer!=='db1')switchServer('db1');
+      else if(activeServer==='ap2')switchServer('ap1');
+      else if(activeServer==='db2')switchServer('db1');
+    }
+
+    // 2) initialState → 서버별 플래그에 기록 후 화면용 sapOn/dbOn 동기화
+    diskFullSim=false;memLowSim=false; // 이전 퀴즈의 장애 시뮬이 남지 않도록 초기화
     if(q.initialState){
       if(q.initialState.sapOn!==undefined){
-        sapOn=q.initialState.sapOn;
-        if(activeServer==='ap1')ap1On=sapOn;
-        else if(activeServer==='ap2')ap2On=sapOn;
-        // db 서버에서 시작하는 경우 ap 플래그는 건드리지 않음
+        if(activeServer==='ap2')ap2On=q.initialState.sapOn; else ap1On=q.initialState.sapOn;
       }
       if(q.initialState.dbOn!==undefined){
-        dbOn=q.initialState.dbOn;
-        db1On=dbOn; // 퀴즈는 단일 모드 기준 → DB1에 반영
+        if(activeServer==='db2')db2On=q.initialState.dbOn; else db1On=q.initialState.dbOn;
       }
+      _syncActiveFlags();
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;
     }
-
-    // 퀴즈가 특정 탭을 요구하면 전환
-    if(q.tab==='ap'&&activeTab!=='ap')switchTab('ap');
-    if(q.tab==='db'&&activeTab!=='db')switchTab('db');
+    this.active=true;
 
     document.getElementById('qz-done-banner').className='';
     QuizUI.renderActive();
@@ -3160,7 +3307,7 @@ const QuizUI={
 };
 
 /* ───────────────────────────────────────────
-   QUIZZES — 77개 시나리오 데이터
+   QUIZZES — 82개 시나리오 데이터 (단일 77 + HA 전용 5)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -3256,10 +3403,10 @@ const QUIZZES=[
     description:'ps aux | grep으로 SAP 관련 OS 프로세스를 확인합니다.',
     initialState:{sapOn:true,dbOn:true},
     steps:[
-      {instruction:'ps aux | grep disp 로 Dispatcher 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+disp/i},hint:'ps aux | grep disp',feedback:'Dispatcher 프로세스가 확인되었습니다.'},
-      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep dw 로 Dispatcher/Work Process를 확인하세요. (disp+work 는 OS에서 dw.sapS4H_D00 이라는 이름으로 보입니다)',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+dw/i},hint:'ps aux | grep dw',feedback:'dw.sapS4H_D00 (disp+work) 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
     ],
-    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep disp'},
+    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep dw   (disp+work 의 OS 프로세스명은 dw.sapS4H_D00)'},
   },
   {
     id:'Q010',title:'Queue 통계 조회',category:'B. 프로세스 모니터링',difficulty:'중급',tab:'ap',
@@ -3327,8 +3474,8 @@ const QUIZZES=[
     freeform:{description:'/usr/sap/S4H/HDB00/trace/ 아래 nameserver 트레이스 파일을 열어 내용을 확인하세요.',goalState:{},hint:'ls /usr/sap/S4H/HDB00/trace 후 해당 파일을 cat 또는 vi로 열기'},
   },
   {
-    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'ap',
-    description:'find 명령어로 SAP 디렉토리에서 .trc 파일을 검색합니다.',
+    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'db',
+    description:'find 명령어로 HANA 트레이스(.trc) 파일을 검색합니다. (.trc 는 DB 서버의 HANA 트레이스 디렉터리에 있습니다)',
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'find로 /usr/sap 아래 .trc 파일을 검색하세요.',expect:{type:'cmd',pattern:/^find\s+.*\.trc/i},hint:'find /usr/sap -name "*.trc"',feedback:'trc 파일 목록이 검색되었습니다.'},
@@ -4016,19 +4163,149 @@ const QUIZZES=[
 ];
 
 /* ───────────────────────────────────────────
-   파이프 / 리다이렉션 파싱 & 실행
+   명령행 파싱 — 토크나이저 / 파이프 / 리다이렉션
 ─────────────────────────────────────────── */
-function parsePipe(input){
-  return input.split('|').map(s=>{const p=s.trim().split(/\s+/);return{cmd:p[0],args:p.slice(1)};});
+
+// 공백으로 토큰 분리. '…' "…" 안의 공백·특수문자는 한 토큰으로 묶고 따옴표는 제거한다.
+//   find . -name "*.log"   → ['find','.','-name','*.log']
+//   hdbsql … "SELECT * FROM M_SERVICES" → […,'SELECT * FROM M_SERVICES']
+function tokenize(str){
+  const toks=[];
+  let cur='',quote='',started=false;
+  for(const ch of str){
+    if(quote){
+      if(ch===quote)quote='';else cur+=ch;
+    }else if(ch==='"'||ch==="'"){
+      quote=ch;started=true;          // 빈 문자열 "" 도 토큰으로 인정
+    }else if(/\s/.test(ch)){
+      if(cur||started){toks.push(cur);cur='';started=false;}
+    }else cur+=ch;
+  }
+  if(cur||started)toks.push(cur);
+  return toks;
 }
 
-function handleRedirect(input){
-  const m=input.match(/^(.+?)\s*(>>|>)\s*(\S+)$/);
-  if(!m)return false;
-  ap(`(리다이렉션: '${m[1].trim()}' → ${m[3]} ${m[2]==='>'?'저장':'추가'} — 시뮬레이션)`,'mu');
-  const p=m[1].trim().split(/\s+/);
-  if(CMDS[p[0]])CMDS[p[0]](p.slice(1));
+// 따옴표 밖에 있는 구분 문자로만 분할 (따옴표 안의 | 는 정규식 OR 로 보존)
+function splitUnquoted(str,sep){
+  const parts=[];
+  let cur='',quote='';
+  for(const ch of str){
+    if(quote){cur+=ch;if(ch===quote)quote='';}
+    else if(ch==='"'||ch==="'"){quote=ch;cur+=ch;}
+    else if(ch===sep){parts.push(cur);cur='';}
+    else cur+=ch;
+  }
+  parts.push(cur);
+  return parts;
+}
+
+function parsePipe(input){
+  return splitUnquoted(input,'|').map(s=>{const t=tokenize(s);return{cmd:t[0]||'',args:t.slice(1)};});
+}
+
+// 출력 리다이렉션 탐지: 따옴표 밖 + 앞이 공백인 > / >> 뒤에 대상 토큰이 정확히 1개일 때만 인정.
+//   SQL 의 "… WHERE PORT > 30000" 이나 -p <password> 는 리다이렉션이 아니다.
+function parseRedirect(input){
+  let quote='',pos=-1;
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(quote){if(ch===quote)quote='';continue;}
+    if(ch==='"'||ch==="'"){quote=ch;continue;}
+    if(ch==='>'&&i>0&&/\s/.test(input[i-1]))pos=i;   // 마지막 후보를 사용
+  }
+  if(pos<0)return null;
+  const append=input[pos+1]==='>';
+  const target=tokenize(input.slice(pos+(append?2:1)));
+  if(target.length!==1||!target[0])return null;
+  return{cmd:input.slice(0,pos).trim(),op:append?'>>':'>',file:target[0]};
+}
+
+// 리다이렉션 대상 파일에 기록 (세션 내 가상 파일시스템). 성공 시 true.
+function writeRedirect(red,texts){
+  const target=rp(red.file);
+  if(target==='/dev/null')return true;
+  const par=target.split('/').slice(0,-1).join('/')||'/';
+  const name=target.split('/').pop();
+  if(FS[target]){ap(`bash: ${red.file}: Is a directory`,'er');return false;}
+  if(!FS[par]){ap(`bash: ${red.file}: No such file or directory`,'er');return false;}
+  // 시뮬레이터 데이터 보호: /tmp 와 홈 디렉터리에만 쓰기 허용
+  const home=homeOf(user);
+  if(!(par==='/tmp'||par.startsWith('/tmp/')||par===home||par.startsWith(home+'/'))){
+    ap(`bash: ${red.file}: Permission denied`,'er');
+    ap('(시뮬레이터: 리다이렉션은 /tmp 와 홈 디렉터리(~)에만 저장할 수 있습니다)','mu');
+    return false;
+  }
+  const body=texts.join('\n');
+  FILES[target]=red.op==='>>'&&FILES[target]?FILES[target]+'\n'+body:body;
+  if(!FS[par].includes(name))FS[par].push(name);
+  ap(`(${texts.length}행을 ${target} 에 ${red.op==='>>'?'추가':'저장'} — cat ${red.file} 로 확인)`,'mu');
   return true;
+}
+
+// 파이프 필터 1단계 적용. 반환: {lines} | {pager:true,lines} | {error,cls}
+const PIPE_FILTERS=['grep','egrep','sort','uniq','wc','head','tail','cat','less','more'];
+function applyFilter(f,lines){
+  const a=f.args;
+  const isOpt=x=>/^-[a-zA-Z]+$/.test(x);
+  const opt=ch=>a.some(x=>isOpt(x)&&x.includes(ch));
+  const count=def=>{   // -n N | -nN | -N
+    for(let i=0;i<a.length;i++){
+      if(a[i]==='-n'&&/^\d+$/.test(a[i+1]||''))return parseInt(a[i+1],10);
+      const m=a[i].match(/^-n?(\d+)$/);
+      if(m)return parseInt(m[1],10);
+    }
+    return def;
+  };
+  const plain=t=>({text:t,cls:''});
+  switch(f.cmd){
+    case 'grep':case 'egrep':{
+      const pat=a.find(x=>!isOpt(x));
+      if(pat===undefined)return{error:'사용법: … | grep [-i|-v|-c|-n] <pattern>',cls:'wa'};
+      let re;
+      try{re=new RegExp(pat,opt('i')?'i':'');}
+      catch(e){return{error:`grep: invalid regex '${pat}': ${e.message}`,cls:'er'};}
+      const invert=opt('v'),out=[];
+      lines.forEach((l,i)=>{
+        if(re.test(l.text)===invert)return;
+        out.push({text:opt('n')?`${i+1}:${l.text}`:l.text,
+          cls:/(ERROR|FAIL)/i.test(l.text)?'er':/WARN/i.test(l.text)?'wa':l.cls});
+      });
+      return{lines:opt('c')?[plain(String(out.length))]:out};
+    }
+    case 'sort':{
+      let out=[...lines].sort(opt('n')
+        ?(x,y)=>(parseFloat(x.text)||0)-(parseFloat(y.text)||0)
+        :(x,y)=>x.text.localeCompare(y.text));
+      if(opt('r'))out.reverse();
+      if(opt('u'))out=out.filter((l,i)=>i===0||l.text!==out[i-1].text);
+      return{lines:out};
+    }
+    case 'uniq':{   // 실제 uniq 처럼 "인접한" 중복만 제거 (-c: 횟수 표시)
+      const groups=[];
+      lines.forEach(l=>{
+        const last=groups[groups.length-1];
+        if(last&&last.line.text===l.text)last.n++;else groups.push({line:l,n:1});
+      });
+      return{lines:groups.map(g=>opt('c')?plain(`${String(g.n).padStart(7)} ${g.line.text}`):g.line)};
+    }
+    case 'wc':{
+      const nl=lines.length;
+      const nw=lines.reduce((s,l)=>s+l.text.split(/\s+/).filter(Boolean).length,0);
+      const nc=lines.reduce((s,l)=>s+l.text.length+1,0);
+      if(opt('l'))return{lines:[plain(String(nl))]};
+      if(opt('w'))return{lines:[plain(String(nw))]};
+      if(opt('c'))return{lines:[plain(String(nc))]};
+      return{lines:[plain(`${String(nl).padStart(7)} ${String(nw).padStart(7)} ${String(nc).padStart(7)}`)]};
+    }
+    case 'head':return{lines:lines.slice(0,count(10))};
+    case 'tail':{const n=count(10);return{lines:n>0?lines.slice(-n):[]};}
+    case 'cat':return{lines};
+    case 'less':case 'more':return{pager:true,lines};
+    default:
+      return CMDS[f.cmd]
+        ?{error:`(시뮬레이터: 파이프 뒤 '${f.cmd}' 는 지원하지 않습니다 — 지원 필터: ${PIPE_FILTERS.join(', ')})`,cls:'wa'}
+        :{error:`bash: ${f.cmd}: command not found`,cls:'er'};
+  }
 }
 
 function rc(input){
@@ -4038,66 +4315,52 @@ function rc(input){
   hist.push(input);hidx=hist.length;
   apc(input);
 
-  if(handleRedirect(input)){if(typeof QuizEngine!=='undefined')QuizEngine.onCmd(input);return;}
+  // 명령 실행 후 퀴즈 검증 (cmd 즉시 / state 는 setSapState·setDbState 가 직접 통지 + 2초 뒤 보조 확인)
+  const quizHook=()=>{
+    if(typeof QuizEngine==='undefined')return;
+    QuizEngine.onCmd(input);
+    setTimeout(()=>QuizEngine.onState(),2000);
+  };
 
-  const segs=parsePipe(input);
-  if(segs.length>1){
-    const main=segs[0],filters=segs.slice(1);
-    if(!CMDS[main.cmd]){ap(`bash: ${main.cmd}: command not found`,'er');return;}
-    const o=document.getElementById('output');
-    const prevCount=o.children.length;
-    CMDS[main.cmd](main.args);
-    filters.forEach(f=>{
-      const items=Array.from(o.children).slice(prevCount);
-      if(f.cmd==='grep'){
-        const flagArgs=f.args.filter(a=>a.startsWith('-'));
-        const rest=f.args.filter(a=>!a.startsWith('-'));
-        const opts=flagArgs.join('').replace(/-/g,''),pat=rest[0]||'';
-        let re;
-        try{re=new RegExp(pat,opts.includes('i')?'i':'');}
-        catch(e){ap(`grep: invalid regex '${pat}': ${e.message}`,'er');return;}
-        const invert=opts.includes('v');
-        items.forEach(el=>{
-          if(invert?re.test(el.textContent):!re.test(el.textContent))
-            el.style.display='none';
-          else if(/(ERROR|FAIL)/i.test(el.textContent))el.className='ln er';
-          else if(/WARN/i.test(el.textContent))el.className='ln wa';
-        });
-      }else if(f.cmd==='sort'){
-        const sorted=[...items].sort((a,b)=>a.textContent.localeCompare(b.textContent));
-        items.forEach((el,i)=>el.textContent=sorted[i].textContent);
-      }else if(f.cmd==='wc'&&f.args.includes('-l')){
-        const cnt=items.filter(el=>el.style.display!=='none').length;
-        ap(`${cnt}`);
-      }else if(f.cmd==='uniq'){
-        const seen=new Set();
-        items.forEach(el=>{
-          if(seen.has(el.textContent))el.style.display='none';
-          else seen.add(el.textContent);
-        });
-      }
-    });
-    // 파이프 명령어도 퀴즈 검증 대상
-    if(typeof QuizEngine!=='undefined'){
-      QuizEngine.onCmd(input);
-      setTimeout(()=>QuizEngine.onState(),2000);
-    }
+  // 2>&1, 2>/dev/null 은 의미 없이 허용
+  const cleaned=input.replace(/\s+2>(&1|\/dev\/null)(?=\s|$)/g,'');
+  const red=parseRedirect(cleaned);
+  const segs=parsePipe(red?red.cmd:cleaned);
+  if(segs.some(s=>!s.cmd)){ap("bash: syntax error near unexpected token `|'",'er');return;}
+  const main=segs[0],filters=segs.slice(1);
+
+  if(!CMDS[main.cmd]){
+    ap(`bash: ${main.cmd}: command not found`,'er');
+    ap("힌트: 'help' 를 입력하면 사용 가능한 명령어 목록을 볼 수 있습니다.",'mu');
     return;
   }
 
-  const parts=input.split(/\s+/),cmd=parts[0],args=parts.slice(1);
-  if(CMDS[cmd]){
-    CMDS[cmd](args);
-    // 명령어 실행 후 퀴즈 cmd 검증 및 state 검증
-    if(typeof QuizEngine!=='undefined'){
-      QuizEngine.onCmd(input);
-      // setTimeout으로 비동기 상태 변경(startsap/stopsap 등) 후 state 체크
-      setTimeout(()=>QuizEngine.onState(),2000);
-    }
-  }else{
-    ap(`bash: ${cmd}: command not found`,'er');
-    ap("힌트: 'help' 를 입력하면 사용 가능한 명령어 목록을 볼 수 있습니다.",'mu');
+  // 단일 명령
+  if(!filters.length&&!red){
+    CMDS[main.cmd](main.args);
+    quizHook();
+    return;
   }
+
+  // 파이프/리다이렉션: 주 명령의 출력을 캡처 → 필터를 왼쪽부터 차례로 적용 → 화면(또는 파일)으로
+  const mainCmd=(main.cmd==='less'||main.cmd==='more')&&filters.length?'cat':main.cmd; // 파이프 앞의 less 는 cat 처럼
+  _capture=[];
+  let lines;
+  try{CMDS[mainCmd](main.args);}
+  finally{lines=_capture;_capture=null;}
+
+  let usePager=false;
+  for(const f of filters){
+    const res=applyFilter(f,lines);
+    if(res.error){ap(res.error,res.cls);return;}
+    lines=res.lines;
+    if(res.pager){usePager=true;break;}
+  }
+
+  if(red)writeRedirect(red,lines.map(l=>l.text));
+  else if(usePager)showPager(lines.map(l=>l.text));
+  else lines.forEach(l=>ap(l.text,l.cls));
+  quizHook();
 }
 
 /* ───────────────────────────────────────────
@@ -4121,7 +4384,9 @@ document.getElementById('ci').addEventListener('keydown',e=>{
       const partial=parts[parts.length-1];
       const baseDir=partial.includes('/')?partial.split('/').slice(0,-1).join('/')||'/':'';
       const base=rp(baseDir||''),frag=partial.split('/').pop();
-      const matches=(FS[base]||[]).filter(x=>x.startsWith(frag));
+      let matches=(FS[base]||[]).filter(x=>x.startsWith(frag));
+      // 첫 단어(경로 아님)는 명령어 이름 완성
+      if(parts.length===1&&!partial.includes('/')&&frag)matches=Object.keys(CMDS).filter(x=>x.startsWith(frag));
       if(matches.length===1){
         parts[parts.length-1]=(baseDir?baseDir+'/':'')+matches[0];
         e.target.value=parts.join(' ');
