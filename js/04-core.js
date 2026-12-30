@@ -361,6 +361,22 @@ Object.keys(FILE_META).forEach(k=>{
 /* ───────────────────────────────────────────
    명령어별 처리 함수
 ─────────────────────────────────────────── */
+// grep 패턴 → JS 정규식 원문. 기본 정규식의 \| \( \) 를 확장 문법( | ( ) )으로 바꾼다 (a\|b 와 a|b 모두 "또는"으로 동작)
+function grepRe(p){return p.replace(/\\([|()])/g,'$1');}
+
+// 내용을 보여 줄 수 없는 파일(실행 파일·데이터 볼륨·백업·전송 데이터 등)의 종류 — cat / file 공용. 텍스트면 null
+function binaryKind(path){
+  if(/\/(exe|exe\/run|hdbclient)\/[^/]+$/.test(path)&&!/host_profile$|\.py$|\/(startsap|stopsap)$/.test(path))return'ELF 64-bit LSB executable, x86-64, dynamically linked';
+  if(/\.so(\.\d+)*$/.test(path))return'ELF 64-bit LSB shared object, x86-64';
+  if(/\.SAR$/.test(path))return'SAPCAR archive data';
+  if(/datavolume_\d+\.dat$|hdblog\d+\.log$|\/hana\/backup\//.test(path))return'data';
+  if(/\/trans\/(data|cofiles)\/[RK]\d+\.\w+$|\/trans\/buffer\//.test(path))return'data';
+  if(/\/log\/SLOG\d+$/.test(path))return'data';
+  return null;
+}
+// 길어서 시뮬레이터에 싣지 않은 스크립트
+function isLongScript(path){return /\/python_support\/[^/]+\.py$|\/HDB00\/(HDB|HDBSettings\.sh)$|\/exe(\/run)?\/(startsap|stopsap)$/.test(path);}
+
 function doGrep(pattern,filePath,opts){
   const target=rp(filePath);
   let content=FILES[target];
@@ -371,7 +387,7 @@ function doGrep(pattern,filePath,opts){
   }
   const invert=opts.includes('v'),ci=opts.includes('i'),linenum=opts.includes('n');
   let re;
-  try{re=new RegExp(pattern,ci?'i':'');}
+  try{re=new RegExp(grepRe(pattern),ci?'i':'');}
   catch(e){ap(`grep: invalid regex '${pattern}': ${e.message}`,'er');return;}
   const matched=content.split('\n').filter(l=>invert?!re.test(l):re.test(l));
   if(opts.includes('c')){ap(String(matched.length));return;} // -c: 일치 행 수만 출력

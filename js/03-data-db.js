@@ -176,6 +176,144 @@ May  8 09:14:11 s4hdb01 hdbdaemon: all services started, system RUNNING`,
 };
 
 /* ───────────────────────────────────────────
+   추가 파일 내용 (HANA 인스턴스 프로파일 · ini · 환경)
+   인스턴스 프로파일의 _HDB / Start_Program 행은 KBA 3588963 의 정의를 따른다.
+─────────────────────────────────────────── */
+Object.assign(FILES_DB,{
+  '/usr/sap/S4H/SYS/profile/S4H_HDB00_s4hdb01':`SAPSYSTEMNAME = S4H
+SAPSYSTEM = 00
+INSTANCE_NAME = HDB00
+DIR_CT_RUN = $(DIR_EXE_ROOT)/linuxx86_64/hdb
+DIR_EXECUTABLE = $(DIR_INSTANCE)/exe
+DIR_PROFILE = $(DIR_INSTALL)/profile
+_PF = $(DIR_PROFILE)/S4H_HDB00_s4hdb01
+SAPLOCALHOST = s4hdb01
+DIR_HOME = $(DIR_INSTANCE)/$(SAPLOCALHOST)/trace
+SAP_RETRIEVAL_PATH = $(DIR_INSTANCE)/$(SAPLOCALHOST)
+#-----------------------------------------------------------------------
+# Start SAP HANA Database (hdbdaemon → hdb.sap<SID>_<INSTANCE>)
+#-----------------------------------------------------------------------
+_HDB = $(DIR_HOME)/hdb.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_01 = local mkdir -p $(DIR_HOME)
+Execute_02 = local rm -f $(_HDB)
+Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/hdbdaemon$(FT_EXE) $(_HDB)
+Start_Program_01 = local $(_HDB) -d -nw -f $(SAP_RETRIEVAL_PATH)/daemon.ini pf=$(_PF)`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/daemon.ini':`[daemon]
+terminationtimeout = 30000
+forcedterminationtimeout = 270000
+maxrestartsperhour = 5
+
+[nameserver]
+arguments = -port 30001
+instances = 1
+
+[compileserver]
+instances = 1
+
+[preprocessor]
+instances = 1
+
+[webdispatcher]
+instances = 1
+
+[indexserver.S4H]
+arguments = -port 30003
+instanceid = 3`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/sapprofile.ini':`[sapprofile]
+SAPSYSTEMNAME = S4H
+SAPSYSTEM = 00
+INSTANCE_NAME = HDB00
+SAPLOCALHOST = s4hdb01
+DIR_INSTANCE = /usr/sap/S4H/HDB00
+DIR_EXECUTABLE = /usr/sap/S4H/HDB00/exe
+DIR_HOME = /usr/sap/S4H/HDB00/s4hdb01/trace`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/daemon.trc':`[34765]{-1}[-1/-1] 2026-04-23 06:20:01.104221 i Daemon           TrexDaemon.cpp(01210) : ==== Starting hdbdaemon, version 2.00.067.00.1685702766 (fa/hana2sp06) ====
+[34765]{-1}[-1/-1] 2026-04-23 06:20:03.220918 i Daemon           TrexDaemon.cpp(01421) : start program hdbnameserver
+[34765]{-1}[-1/-1] 2026-04-23 06:20:05.330471 i Daemon           TrexDaemon.cpp(01421) : start program hdbpreprocessor
+[34765]{-1}[-1/-1] 2026-04-23 06:20:07.441902 i Daemon           TrexDaemon.cpp(01421) : start program hdbindexserver -port 30003
+[34765]{-1}[-1/-1] 2026-04-23 06:20:09.552340 i Daemon           TrexDaemon.cpp(01421) : start program hdbcompileserver
+[34765]{-1}[-1/-1] 2026-04-23 06:20:11.663015 i Daemon           TrexDaemon.cpp(01421) : start program hdbwebdispatcher
+[34765]{-1}[-1/-1] 2026-04-23 06:20:31.007742 i Daemon           TrexDaemon.cpp(02104) : all services started`,
+
+  '/hana/shared/S4H/global/hdb/custom/config/indexserver.ini':`[memorymanager]
+statement_memory_limit = 64
+
+[persistence]
+log_mode = normal
+
+[sql]
+plan_cache_size = 4294967296`,
+
+  '/hana/shared/S4H/global/hdb/custom/config/nameserver.ini':`[landscape]
+id = 4c2f6a1e-0b3d-4f5a-9c7e-2a1b3c4d5e6f
+master = s4hdb01:30001
+worker = s4hdb01
+active_master = s4hdb01:30001
+roles_s4hdb01 = worker`,
+
+  '/usr/sap/S4H/HDB00/hdbenv.sh':`# HANA 환경 설정 — <sid>adm 로그인 시 읽어 들인다 (발췌)
+export SAPSYSTEMNAME=S4H
+export DIR_INSTANCE=/usr/sap/S4H/HDB00
+export DIR_EXECUTABLE=$DIR_INSTANCE/exe
+export PATH=$DIR_INSTANCE:$DIR_EXECUTABLE:$PATH
+export LD_LIBRARY_PATH=$DIR_EXECUTABLE:$LD_LIBRARY_PATH
+alias cdexe='cd $DIR_EXECUTABLE'
+alias cdhdb='cd $DIR_INSTANCE'
+alias cdtrace='cd $DIR_INSTANCE/$VTHOSTNAME/trace'
+alias cdcoc='cd /usr/sap/$SAPSYSTEMNAME/SYS/global/hdb/custom/config'
+alias cdpy='cd $DIR_INSTANCE/exe/python_support'
+alias cdglo='cd /usr/sap/$SAPSYSTEMNAME/SYS/global'
+alias cdpro='cd /usr/sap/$SAPSYSTEMNAME/SYS/profile'`,
+
+  '/home/s4hadm/.sapenv_s4hdb01.sh':`# SAP 환경 설정 (로그인 시 .profile 이 읽어 들인다)
+SAPSYSTEMNAME=S4H; export SAPSYSTEMNAME
+. /usr/sap/S4H/HDB00/hdbenv.sh`,
+
+  '/root/.bash_profile':`# ~/.bash_profile
+[ -f ~/.bashrc ] && . ~/.bashrc
+export PATH=$PATH:/usr/sbin:/sbin`,
+  '/root/.bashrc':`alias ll='ls -l'
+alias l='ls -la'`,
+
+  '/var/log/secure':`May  8 08:50:03 s4hdb01 sshd[39120]: Accepted publickey for s4hadm from 10.10.1.51 port 40318 ssh2
+May  8 08:50:03 s4hdb01 sshd[39120]: pam_unix(sshd:session): session opened for user s4hadm(uid=1001) by (uid=0)
+May  8 09:03:27 s4hdb01 su: (to root) s4hadm on pts/0
+May  8 09:03:27 s4hdb01 su: pam_unix(su-l:session): session opened for user root(uid=0) by s4hadm(uid=1001)`,
+
+  '/usr/sap/hostctrl/exe/host_profile':`SAPSYSTEMNAME = SAP
+SAPSYSTEM = 99
+service/porttypes = SAPHostControl SAPOscol SAPCCMS
+DIR_LIBRARY = /usr/sap/hostctrl/exe
+DIR_EXECUTABLE = /usr/sap/hostctrl/exe
+DIR_PROFILE = /usr/sap/hostctrl/exe
+DIR_GLOBAL = /usr/sap/hostctrl/exe
+DIR_INSTANCE = /usr/sap/hostctrl/exe
+DIR_HOME = /usr/sap/hostctrl/work`,
+  '/usr/sap/hostctrl/work/dev_saphostexec':`trc file: "dev_saphostexec", trc level: 1, release: "722"
+[Thr 140521] Thu Apr 23 06:19:38 2026
+[Thr 140521] *** This is the SAP Host Agent, patch 1300 ***
+[Thr 140521] Start sapstartsrv (pid 1633), saposcol (pid 3391)
+[Thr 140521] saphostexec running`,
+  '/usr/sap/hostctrl/work/sapstartsrv.log':`trc file: "sapstartsrv.log", trc level: 0, release: "722"
+pid        1633
+Thu Apr 23 06:19:39 2026
+Initializing SAPHostControl Webservice
+Starting WebService thread, listening on port 1128`,
+  '/usr/sap/hostctrl/work/dev_coll':`trc file: "dev_coll", trc level: 2, release: "722"
+Thu Apr 23 06:19:40 2026
+saposcol: collector started, interval 10 sec
+saposcol: shared memory attached (key 0x4dbe)`,
+});
+// 데이터 볼륨 디렉터리의 표식 파일은 실제로도 빈 파일
+['hdb00001','hdb00003.00003'].forEach(d=>{FILES_DB[`/hana/data/S4H/mnt00001/${d}/__DO_NOT_TOUCH_FILES_IN_THIS_DIRECTORY__`]='';});
+// 물리 위치(/hana/shared)와 /usr/sap 쪽 경로는 같은 파일 — 내용을 맞춘다
+FILES_DB['/hana/shared/S4H/profile/S4H_HDB00_s4hdb01']=FILES_DB['/usr/sap/S4H/SYS/profile/S4H_HDB00_s4hdb01'];
+FILES_DB['/hana/shared/S4H/HDB00/trace/backup.log']=FILES_DB['/usr/sap/S4H/HDB00/s4hdb01/trace/backup.log'];
+
+/* ───────────────────────────────────────────
    DB2 서버(s4hdb02, HSR Secondary) 파일시스템
    DB1 데이터에서 호스트명만 치환해 파생한다. (/etc/* 공용 파일은 내용 동일)
    global.ini [system_replication] 은 Secondary(SYNC / logreplay) 값으로 교체.

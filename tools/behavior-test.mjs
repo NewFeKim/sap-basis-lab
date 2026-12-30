@@ -125,7 +125,7 @@ test('find -name "*.log" (따옴표) == 따옴표 없는 결과', () => {
   const s = createSim();
   const a = s.run('find /usr/sap/S4H -name "*.log"');
   const b = s.run('find /usr/sap/S4H -name *.log');
-  ok(a.length >= 3 && has(a, /sapstart\.log$/), `결과 없음: ${a.join(' / ')}`);
+  ok(a.length >= 2 && has(a, /sapstart\.log$/), `결과 없음: ${a.join(' / ')}`);
   eq(a.join('\n'), b.join('\n'));
 });
 test('grep "ERROR" file (따옴표 패턴)', () => {
@@ -763,6 +763,22 @@ test('index.html: 클릭 요소는 모두 <button> (키보드 포커스 가능)'
   const bad = [...html.matchAll(/<(span|div)\b[^>]*\bonclick=/g)].map((m) => m[0]);
   ok(!bad.length, `onclick 이 달린 span/div: ${bad.slice(0, 3).join(' ')}`);
   ok((html.match(/<button type="button"/g) || []).length > 80);
+});
+test('모든 파일은 내용이 있거나(텍스트) 종류가 판별된다(바이너리·스크립트) — "파일 내용 없음" 0건', () => {
+  const s = createSim();
+  const { binaryKind, isLongScript } = { binaryKind: s.api.get('binaryKind'), isLongScript: s.api.get('isLongScript') };
+  const none = [];
+  for (const [tag, FS, FILES] of [['AP', s.api.FS_AP, s.api.FILES_AP], ['DB', s.api.FS_DB, s.api.FILES_DB], ['AP2', s.api.FS_AP2, s.api.FILES_AP2], ['DB2', s.api.FS_DB2, s.api.FILES_DB2]]) {
+    for (const d of Object.keys(FS)) for (const e of FS[d]) {
+      const f = (d === '/' ? '' : d) + '/' + e;
+      if (FS[f]) continue;
+      if (FILES[f] === undefined && !binaryKind(f) && !isLongScript(f)) none.push(`${tag}:${f}`);
+    }
+  }
+  ok(!none.length, `${none.length}건\n${none.slice(0, 15).join('\n')}`);
+  ok(has(s.run('cat /usr/sap/S4H/D00/exe/disp+work'), /바이너리 파일/) && has(s.run('file /usr/sap/S4H/D00/exe/disp+work'), /ELF 64-bit/));
+  ok(has(s.run('file /etc/hosts /usr/sap'), /\/etc\/hosts: ASCII text/) && has(s.run('file /usr/sap'), /directory/));
+  ok(has(s.run('grep -c "_ENQ\\|_MS" /usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01'), /^[1-9]/), 'grep 의 \\| (또는)');
 });
 test('CMDS 에 같은 명령어가 두 번 정의돼 있지 않다 (뒤 정의가 앞을 조용히 덮어씀)', () => {
   const src = fs.readFileSync(path.join(jsDir, '05-commands.js'), 'utf8');

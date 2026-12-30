@@ -98,7 +98,7 @@ function applyFilter(f,lines){
       const pat=a.find(x=>!isOpt(x));
       if(pat===undefined)return{error:'사용법: … | grep [-i|-v|-c|-n] <pattern>',cls:'wa'};
       let re;
-      try{re=new RegExp(pat,opt('i')?'i':'');}
+      try{re=new RegExp(grepRe(pat),opt('i')?'i':'');}
       catch(e){return{error:`grep: invalid regex '${pat}': ${e.message}`,cls:'er'};}
       const invert=opt('v'),out=[];
       lines.forEach((l,i)=>{
@@ -453,7 +453,7 @@ const CMD_DOC={
   systemctl:['systemctl status|start|stop|restart|is-active <유닛> | systemctl list-units','systemd 유닛 관리 — SAP 인스턴스의 sapstartsrv 는 SAP<SID>_<NR>.service (start/stop 은 root)'],
   startsap:['startsap [r3|ascs]','SAP 시스템 기동 (deprecated — sapcontrol 권장, SAP Note 809477)'],
   stopsap:['stopsap [r3|ascs]','SAP 시스템 정지 (deprecated — sapcontrol 권장)'],
-  sapcontrol:['sapcontrol -nr <NR> -function <함수> [인자]','sapstartsrv 웹서비스 호출. 함수: GetProcessList, GetSystemInstanceList, Start, Stop, StartSystem, StopSystem, StartService <SID>, RestartService, ABAPGetWPTable, GetQueueStatistic, ABAPReadSyslog, GetAlertTree, GetVersionInfo, GetEnvironment, ParameterValue <이름>'],
+  sapcontrol:['sapcontrol -nr <NR> -function <함수> [인자]','sapstartsrv 웹서비스 호출. 함수: GetProcessList, GetSystemInstanceList, Start, Stop, StartSystem, StopSystem, StartService <SID>, RestartService, ABAPGetWPTable, GetQueueStatistic, ABAPReadSyslog, GetAlertTree, GetVersionInfo, GetAccessPointList, GetEnvironment, ParameterValue <이름>. 종료 코드: GetProcessList 3=전부 기동 / 4=전부 정지'],
   dpmon:['dpmon [pf=<프로파일>]','디스패처 모니터 (OS 레벨 SM50)'],
   sm50:['sm50','Work Process 개요 (시뮬레이터 전용 단축 명령)'],
   R3trans:['R3trans -d','DB 접속 테스트 — 결과는 trans.log, 종료 코드 0000 이 정상'],
@@ -494,6 +494,7 @@ const CMD_DOC={
   cdcoc:['cdcoc','HANA 사용자 설정 디렉터리로 이동 (…/global/hdb/custom/config)'],
   cdpy:['cdpy','HANA Python 지원 스크립트 디렉터리로 이동 (…/exe/python_support)'],
   fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
+  file:['file <경로>','파일 종류 판별 (텍스트 / 실행 파일 / 디렉터리 …)'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
   which:['which <명령>','명령의 실행 파일 경로'],
   help:['help','현재 서버에서 쓸 수 있는 명령 목록'],

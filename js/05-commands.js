@@ -20,7 +20,7 @@ const CMDS={
         '    sapcontrol -nr 00 -function GetSystemInstanceList',
         '    sapcontrol -nr 00 -function GetAlertTree',
         '    sapcontrol -nr 00 -function GetVersionInfo',
-        '    sapcontrol -nr 00 -function ParameterValue <param>',
+        '    sapcontrol -nr 00 -function ParameterValue INSTANCE_NAME   (프로파일 파라미터)',
         '',
         '  [HANA SQL]',
         '    hdbsql -i 00 -u SYSTEM -p <pw> "SELECT * FROM M_SERVICES"',
@@ -226,7 +226,12 @@ const CMDS={
       return;
     }
     if(FS[target])return ap(`cat: ${args[0]}: Is a directory`,'er');
-    if(isFile(target))return ap('(파일 내용 없음 — 시뮬레이션 환경)','mu');
+    if(isFile(target)){
+      if(FILES[target]==='')return;                                   // 빈 파일
+      if(isLongScript(target))return ap('(스크립트 파일 — 시뮬레이터에는 내용을 싣지 않았습니다)','mu');
+      if(binaryKind(target))return ap(`(바이너리 파일 — 내용을 표시하지 않습니다. 종류는 file ${args[0]} 로 확인)`,'mu');
+      return ap('(파일 내용 없음 — 시뮬레이션 환경)','mu');
+    }
     ap(`cat: ${args[0]}: No such file or directory`,'er');
   },
 
@@ -645,32 +650,35 @@ const CMDS={
       }else if(func==='GetSystemInstanceList'){
         apl(['OK',...sysRows()],dbOn?'su':'wa');
       }else if(func==='GetVersionInfo'){
-        apl(['OK',
-          'BuildVersion:   2.00.067.00.1685702766',
-          'BuildBranch:    hanab2sp06',
-          'BuildPlatform:  linuxx86_64',
-          'BuildDate:      2023-06-02 12:46:06',
-        ]);
+        // 형식: KBA 3318846 — 'Filename, VersionInfo, Time'. HANA 인스턴스의 sapstartsrv 는 HANA 에 포함된 SAP 커널(753)
+        apl(['OK','Filename, VersionInfo, Time',
+          '/usr/sap/S4H/HDB00/exe/sapstartsrv, 753, patch 1134, changelist 2167538, RKS compatibility level 1, optU (Mar 10 2023, 21:13:38), linuxx86_64, 2023 03 10 22:02:11']);
+        ap('(HANA 자체의 버전은 HDB version 으로 확인합니다)','mu');
       }else if(func==='ParameterValue'){
-        const pv={
-          'indexserver/max_sessions':'5000',
-          'global/persistence/basepath_datavolumes':'/hana/data/S4H',
-          'global/persistence/basepath_logvolumes':'/hana/log/S4H',
-          'global/backup/data_backup_buffer_size':'2048',
-        };
+        // sapcontrol ParameterValue 는 "인스턴스 프로파일" 파라미터를 읽는다 — HANA 의 ini 파라미터는 hdbsql(M_INIFILE_CONTENTS)이나 global.ini 로 확인
+        const pv={SAPSYSTEMNAME:'S4H',SAPSYSTEM:'00',INSTANCE_NAME:'HDB00',SAPLOCALHOST:HOST,DIR_INSTANCE:'/usr/sap/S4H/HDB00',
+          DIR_EXECUTABLE:'/usr/sap/S4H/HDB00/exe',DIR_HOME:`/usr/sap/S4H/HDB00/${HOST}/trace`,DIR_PROFILE:'/usr/sap/S4H/SYS/profile'};
+        if(!param){ap('FAIL: Invalid parameter (usage: -function ParameterValue <parameter>)','er');return;}
         ap('OK','su');
-        ap(`${param} = ${pv[param]||'(파라미터 없음)'}`);
+        ap(pv[param]!==undefined?pv[param]:'');
+        if(pv[param]===undefined)ap(`(시뮬레이터: 프로파일 파라미터 '${param}' 값은 준비돼 있지 않습니다 — ${Object.keys(pv).join(', ')}. HANA ini 파라미터는 global.ini 를 보세요: cdcoc)`,'mu');
       }else if(func==='GetAlertTree'){
-        if(!dbOn){refused();return;}
+        // 머리말: KBA 3227051 의 실제 출력. 노드 구성은 시뮬레이터 요약
+        const t='2026 05 08 09:42:17', dk=diskFullSim?'RED':'GREEN';
         apl(['OK',
-          'NameServerMemory,   ,  , 72,  %',
-          'IndexServerMemory,  ,  , 65,  %',
-          'DataVolumeUsage,    ,  , 24,  %',
-          'LogVolumeUsage,     ,  , 12,  %',
-          'BackupAge,          ,  , 7,   hours',
-        ],'su');
+          'name, parent, ActualValue, description, Time, AnalyseTool, VisibleLevel, HighAlertValue, AlDescription, AlTime, Tid',
+          `S4H, -1, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `${HOST}_S4H_00, 0, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `OperatingSystem, 1, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `CPU_Utilization, 2, GREEN, 9 %, ${t}, , Operator, GREEN, , , `,
+          `Free memory, 2, ${memLowSim?'RED':'GREEN'}, ${memLowSim?'512':'3221'} MB, ${t}, , Operator, GREEN, , , `,
+          `Filesystems, 2, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `/hana/data, 5, ${dk}, ${diskFullSim?'96':'24'} %, ${t}, , Operator, ${dk}, , , `,
+          `/hana/log, 5, GREEN, 12 %, ${t}, , Operator, GREEN, , , `,
+        ],diskFullSim||memLowSim?'wa':'');
       }else{
-        ap(`FAIL: method '${func}' not found`,'er');
+        ap('FAIL: Invalid parameter','er');
+        ap(`(시뮬레이터: '${func}' 함수는 지원하지 않습니다 — man sapcontrol 로 지원 목록 확인)`,'mu');
       }
       return;
     }
@@ -816,16 +824,36 @@ const CMDS={
       if(pv[param]===undefined)ap(`(시뮬레이터: '${param}' 값은 준비돼 있지 않습니다 — rdisp/wp_no_dia, rdisp/wp_no_btc, icm/server_port_0, em/initial_size_MB, rdisp/mshost)`,'mu');
     }else if(func==='GetEnvironment'){
       apl(['OK',...getApEnv()]);
+    }else if(func==='GetVersionInfo'){
+      // 형식: KBA 3318846 / 2508911 — 'Filename, VersionInfo, Time'
+      const d=`/usr/sap/S4H/${inst.name}/exe`, v='793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:07';
+      apl(['OK','Filename, VersionInfo, Time',
+        `${d}/sapstartsrv, 793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:02`,
+        ...['disp+work','gwrd','icman','R3trans','tp'].map(f=>`${d}/${f}, ${v}`)]);
+    }else if(func==='GetAccessPointList'){
+      // 형식: KBA 2818099 — 'address, port, protocol, processname, active'
+      const ip=hostInfo(HOST).ip, n=inst.nr;
+      apl(['OK','address, port, protocol, processname, active',
+        `${ip}, 5${n}13, HTTP, sapstartsrv, Yes`,`${ip}, 5${n}14, HTTPS, sapstartsrv, Yes`,
+        ...(sapOn?[`${ip}, 32${n}, ENI, disp+work, Yes`,`${ip}, 33${n}, RFC, gwrd, Yes`,`${ip}, 8000, HTTP, icman, Yes`,`${ip}, 44300, HTTPS, icman, Yes`]:[])]);
     }else if(['GetAlertTree','ABAPGetWPTable','GetQueueStatistic','ABAPReadSyslog'].includes(func)){
       // 디스패처/ABAP 에 접속해야 하는 함수 — 인스턴스 정지 시 접속 거부
       if(!sapOn){refused();return;}
       if(func==='GetAlertTree'){
+        // 머리말: KBA 3227051 의 실제 출력. 노드 구성은 시뮬레이터 요약
+        const t='2026 05 07 09:42:17';
         apl(['OK',
-          'ActualResponsetime,  ,  , 42, ms',
-          'FreeMemory,          ,  , 71, %',
-          'CPULoad,             ,  , 12, %',
-          'DiaWPs,              ,  , 6/6, available',
-        ],'su');
+          'name, parent, ActualValue, description, Time, AnalyseTool, VisibleLevel, HighAlertValue, AlDescription, AlTime, Tid',
+          `S4H, -1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `${HOST}_S4H_${inst.nr}, 0, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `R3Services, 1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `Dialog, 2, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `ResponseTime, 3, GREEN, 42 msec, ${t}, , Operator, GREEN, , , `,
+          `Utilisation, 3, GREEN, 17 %, ${t}, , Operator, GREEN, , , `,
+          `OperatingSystem, 1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `CPU_Utilization, 6, GREEN, 12 %, ${t}, , Operator, GREEN, , , `,
+          `Free memory, 6, ${memLowSim?'RED':'GREEN'}, ${memLowSim?'102':'4221'} MB, ${t}, , Operator, ${memLowSim?'RED':'GREEN'}, , , `,
+        ],memLowSim?'wa':'');
       }else if(func==='ABAPGetWPTable'){
         // 열 구성·값 형식(Start=yes/no, Cpu=h:mm:ss, Time=초): KBA 2791392 의 실제 출력
         apl(['OK',
@@ -1706,22 +1734,22 @@ const CMDS={
     if(!args.includes('-version')&&!args.includes('--version')&&!args.includes('-V')){
       ap('usage: disp+work -version | -V','wa');return;
     }
+    // 블록 구성: Note 2293782(753) 의 실제 출력 — 793 의 블록은 Note 에 없어 같은 구성에 값만 맞춤. 'compiled on' 형식: KBA 3032720
     apl([
+      '--------------------',
       'disp+work information',
-      `kernel release                793`,
-      `kernel make variant           793_REL`,
-      `ABAP Load Version             4`,
-      `compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1`,
-      `compiled for                  64 BIT`,
-      `compilation mode              UNICODE`,
-      `compile time                  Jan 15 2024 03:22:41`,
-      `update level                  0`,
-      `patch number                  700`,
-      `source id                     0.793`,
-      `RKS compatibility level       0`,
-      `supported environment`,
-      `  database (SAP, table SVERS) 793`,
-      `  operating system            SUSE LINUX 15`,
+      '--------------------',
+      '',
+      'kernel release                793',
+      'kernel make variant           793_REL',
+      'compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1 use-pr220929 for linuxx86_64',
+      'compiled for                  64 BIT',
+      'compilation mode              UNICODE',
+      'compile time                  Jan 15 2024 03:22:41',
+      'update level                  0',
+      'patch number                  100',
+      'source id                     0.100',
+      'RKS compatibility level       0',
     ]);
   },
 
@@ -2204,6 +2232,18 @@ const CMDS={
   alias(args){
     if(args.length){ap('(시뮬레이터: alias 정의는 지원하지 않습니다 — 인자 없이 실행하면 목록을 봅니다)','wa');return;}
     Object.keys(CD_ALIASES[activeTab]).forEach(k=>ap(`alias ${k}='cd ${cdAliasTarget(k)}'`));
+  },
+  file(args){
+    if(!args.length){ap('Usage: file <경로>...','wa');return;}
+    args.filter(a=>!a.startsWith('-')).forEach(a=>{
+      const t=rp(a);
+      if(FS[t])return ap(`${a}: directory`);
+      if(!isFile(t))return ap(`${a}: cannot open \`${a}' (No such file or directory)`,'er');
+      const body=FILES[t];
+      const kind=binaryKind(t)||(isLongScript(t)?(/\.py$/.test(t)?'Python script, ASCII text executable':'Bourne-Again shell script, ASCII text executable')
+        :body===''?'empty':body&&body.startsWith('#!')?'Bourne-Again shell script, ASCII text executable':/[^\x00-\x7f]/.test(body||'')?'UTF-8 Unicode text':'ASCII text');
+      ap(`${a}: ${kind}`);
+    });
   },
   // <sid>adm 로그인 스크립트(sapenv / hdbenv.sh)가 정의하는 이동 별칭 — cdexe, cdpro, cdglo, cdD / cdhdb, cdtrace, cdcoc, cdpy
   cdexe(){cdAlias('cdexe');}, cdpro(){cdAlias('cdpro');}, cdglo(){cdAlias('cdglo');}, cdD(){cdAlias('cdD');},

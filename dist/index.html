@@ -458,12 +458,12 @@ const FS_AP={
   '/usr/sap/S4H/D00':['work','exe','log','data'],
   '/usr/sap/S4H/D00/work':['dev_w0','dev_w1','dev_w2','dev_w3','dev_disp','dev_icm','dev_ms','dev_rfc','stderr','stdout','sapstart.log'],
   '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'],
-  '/usr/sap/S4H/D00/log':['sapstart.log','SLOG00.log'],
+  '/usr/sap/S4H/D00/log':['SLOG00'],   // ABAP 시스템 로그(바이너리) — 내용은 sapcontrol ABAPReadSyslog / SM21 로 본다
   '/usr/sap/S4H/SYS':['profile','global','exe'],
   '/usr/sap/S4H/SYS/exe':['run'],
   '/usr/sap/S4H/SYS/exe/run':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','igswd_mt'],
   '/usr/sap/S4H/SYS/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
-  '/usr/sap/S4H/SYS/global':['security','sapcontrol.xml'],
+  '/usr/sap/S4H/SYS/global':['security'],
   '/usr/sap/S4H/ASCS01':['work','exe'],
   '/usr/sap/S4H/ASCS01/work':['dev_ms','dev_en','sapstart.log'],
   '/usr/sap/hostctrl':['exe','work'],
@@ -700,6 +700,341 @@ May  7 09:40:01 s4happ01 sapstartsrv: [D00] disp+work: PID 28474 DEAD - restarti
 };
 
 /* ───────────────────────────────────────────
+   추가 파일 내용 (프로파일 · 트레이스 · OS 설정)
+   프로파일의 기동 섹션(_DW / _MS / _ENQ …)은 SAP Note 2501860 · KBA 2525902 · 3326532 의 정의를 따른다.
+─────────────────────────────────────────── */
+Object.assign(FILES_AP,{
+  '/usr/sap/S4H/SYS/profile/DEFAULT.PFL':`SAPSYSTEMNAME = S4H
+SAPGLOBALHOST = s4happ01
+SAPDBHOST = s4hdb01
+#-----------------------------------------------------------------------
+# Message Server / Enqueue Server (ASCS01)
+#-----------------------------------------------------------------------
+rdisp/mshost = s4happ01
+rdisp/msserv = sapmsS4H
+rdisp/msserv_internal = 3901
+enq/enable = TRUE
+enq/serverhost = s4happ01
+enq/serverinst = 01
+#-----------------------------------------------------------------------
+# Database
+#-----------------------------------------------------------------------
+dbms/type = hdb
+dbs/hdb/dbname = S4H
+dbs/hdb/schema = SAPABAP1
+#-----------------------------------------------------------------------
+# Work Processes / ICM
+#-----------------------------------------------------------------------
+rdisp/wp_no_dia = 6
+rdisp/wp_no_btc = 3
+rdisp/wp_no_spo = 2
+rdisp/wp_no_upd = 1
+rdisp/wp_no_vb2 = 1
+icm/server_port_0 = PROT=HTTP,PORT=8000
+icm/server_port_1 = PROT=HTTPS,PORT=44300
+login/system_client = 100
+zcsa/installed_languages = KE
+abap/heap_area_total = 8589934592
+em/initial_size_MB = 4096
+rdisp/max_wprun_time = 600`,
+
+  '/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01':`SAPSYSTEMNAME = S4H
+SAPSYSTEM = 01
+INSTANCE_NAME = ASCS01
+DIR_CT_RUN = $(DIR_EXE_ROOT)$(DIR_SEP)$(OS_UNICODE)$(DIR_SEP)linuxx86_64
+DIR_EXECUTABLE = $(DIR_INSTANCE)/exe
+SAPLOCALHOST = s4happ01
+DIR_PROFILE = $(DIR_INSTALL)$(DIR_SEP)profile
+_PF = $(DIR_PROFILE)/S4H_ASCS01_s4happ01
+SETENV_00 = DIR_LIBRARY=$(DIR_LIBRARY)
+SETENV_01 = LD_LIBRARY_PATH=$(DIR_LIBRARY):%(LD_LIBRARY_PATH)
+#-----------------------------------------------------------------------
+# Start SAP message server
+#-----------------------------------------------------------------------
+_MS = ms.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_01 = local rm -f $(_MS)
+Execute_02 = local ln -s -f $(DIR_EXECUTABLE)/msg_server$(FT_EXE) $(_MS)
+Restart_Program_00 = local $(_MS) pf=$(_PF)
+#-----------------------------------------------------------------------
+# Start SAP enqueue server (Standalone Enqueue Server 2)
+#-----------------------------------------------------------------------
+_ENQ = enq.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_03 = local rm -f $(_ENQ)
+Execute_04 = local ln -s -f $(DIR_EXECUTABLE)/enq_server$(FT_EXE) $(_ENQ)
+Restart_Program_01 = local $(_ENQ) pf=$(_PF)
+#-----------------------------------------------------------------------
+# SAP Message Server parameters
+#-----------------------------------------------------------------------
+ms/standalone = 1
+ms/server_port_0 = PROT=HTTP,PORT=81$$
+#-----------------------------------------------------------------------
+# SAP Enqueue Server parameters
+#-----------------------------------------------------------------------
+enq/server/replication/enable = false`,
+
+  '/usr/sap/S4H/ASCS01/work/dev_ms':`---------------------------------------------------
+trc file: "dev_ms", trc level: 1, release: "793"
+---------------------------------------------------
+
+[Thr 140213778339648] Thu Apr 23 06:20:05 2026
+[Thr 140213778339648] ms/http_max_clients = 500 -> 500
+[Thr 140213778339648] MsSSetTrcLog: trc logging active, max size = 52428800 bytes
+systemid   390 (AMD/Intel x86_64 with Linux)
+relno      7930
+patchlevel 0
+patchno    100
+intno      20220929
+make       multithreaded, Unicode, 64 bit, optimized
+pid        28465
+
+[Thr 140213778339648] ***LOG Q01=> MsSInit, MSStart (Msg Server 1 28465) [msxxserv_mt. 2413]
+[Thr 140213778339648] MsSListenToService: listen to service sapmsS4H (3601), internal port 3901
+[Thr 140213778339648] MsSListenToService: HTTP port 8101
+[Thr 140213778339648] Thu Apr 23 06:20:13 2026
+[Thr 140213778339648] MsJ2EE_AddClient: client s4happ01_S4H_00 added (ABAP application server)`,
+
+  '/usr/sap/S4H/ASCS01/work/dev_enq_server':`---------------------------------------------------
+trc file: "dev_enq_server", trc level: 1, release: "793"
+---------------------------------------------------
+
+[Thr 139871214032896] Thu Apr 23 06:20:05 2026
+[Thr 139871214032896] Enqueue Server 2 started
+[Thr 139871214032896] Listening on port 3201 (enqueue), 50116 (replication)
+[Thr 139871214032896] Replication is disabled (enq/server/replication/enable = false)
+[Thr 139871214032896] Thu Apr 23 06:20:13 2026
+[Thr 139871214032896] Client s4happ01_S4H_00 connected`,
+
+  '/usr/sap/S4H/ASCS01/work/sapstart.log':`SAP-R/3-Startup Program Rel 793 V2.0 (Unicode)
+Starting at 2026/04/23 06:20:04
+Startup Profile: "/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01"
+
+Setup Environment Variables
+---------------------------
+(28463) SETENV DIR_LIBRARY=/usr/sap/S4H/ASCS01/exe
+
+Execute Pre-Startup Commands
+----------------------------
+(28463) Local: rm -f ms.sapS4H_ASCS01
+(28463) Local: ln -s -f /usr/sap/S4H/ASCS01/exe/msg_server ms.sapS4H_ASCS01
+(28463) Local: rm -f enq.sapS4H_ASCS01
+(28463) Local: ln -s -f /usr/sap/S4H/ASCS01/exe/enq_server enq.sapS4H_ASCS01
+
+Starting Programs
+-----------------
+23.04.2026 06:20:05
+(28465) Starting: local ms.sapS4H_ASCS01 pf=/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01
+(28466) Starting: local enq.sapS4H_ASCS01 pf=/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01
+(28463) Waiting for Child Processes to terminate.`,
+
+  '/usr/sap/S4H/D00/work/dev_w1':`---------------------------------------------------
+trc file: "dev_w1", trc level: 1, release: "793"
+---------------------------------------------------
+*  ACTIVE TRACE LEVEL           1
+*  ACTIVE TRACE COMPONENTS      all, MJ
+
+M  Thu Apr 23 06:20:16 2026
+M  sysno      00
+M  sid        S4H
+M  systemid   390 (AMD/Intel x86_64 with Linux)
+M  relno      7930
+M  patchno    100
+M  pid        28492
+M
+M  ThInit: running on host s4happ01
+C  Connecting to database S4H (SAPABAP1) on s4hdb01.corp.com
+C  *** connected to DB ***
+M  ThInit: work process 1 (DIA) ready`,
+
+  '/usr/sap/S4H/D00/work/dev_w2':`---------------------------------------------------
+trc file: "dev_w2", trc level: 1, release: "793"
+---------------------------------------------------
+*  ACTIVE TRACE LEVEL           1
+*  ACTIVE TRACE COMPONENTS      all, MJ
+
+M  Thu Apr 23 06:20:16 2026
+M  sysno      00
+M  sid        S4H
+M  pid        28493
+M
+M  ThInit: running on host s4happ01
+C  Connecting to database S4H (SAPABAP1) on s4hdb01.corp.com
+C  *** connected to DB ***
+M  ThInit: work process 2 (DIA) ready`,
+
+  '/usr/sap/S4H/D00/work/dev_w3':`---------------------------------------------------
+trc file: "dev_w3", trc level: 1, release: "793"
+---------------------------------------------------
+*  ACTIVE TRACE LEVEL           1
+*  ACTIVE TRACE COMPONENTS      all, MJ
+
+M  Thu Apr 23 06:20:16 2026
+M  sysno      00
+M  sid        S4H
+M  pid        28494
+M
+M  ThInit: running on host s4happ01
+C  Connecting to database S4H (SAPABAP1) on s4hdb01.corp.com
+C  *** connected to DB ***
+M  ThInit: work process 3 (DIA) ready`,
+
+  '/usr/sap/S4H/D00/work/dev_rfc':`**** Trace file opened at 20260507 091822 KST Rel 793, by disp+work
+======> CPIC-CALL: 'ThSAPCMRCV' : cmRc=20 thRc=223
+ERROR       partner 's4happ02:sapgw01' not reached
+TIME        Thu May  7 09:18:22 2026
+RELEASE     793
+COMPONENT   NI (network interface)
+VERSION     40
+RC          -10
+MODULE      nixxi.cpp
+LINE        3449
+DETAIL      NiPConnect2: 10.10.1.53:3301
+SYSTEM CALL connect
+ERRNO       111
+ERRNO TEXT  Connection refused`,
+
+  '/usr/sap/S4H/D00/work/stderr':`(28472) New Child Process created.
+(28472) Starting local Command:
+ Command:  dw.sapS4H_D00
+           pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01`,
+  '/usr/sap/S4H/D00/work/stdout':``,
+
+  '/usr/sap/trans/log/SLOG.log':`START imp all              S4H        20260507020001              s4hadm       s4happ01 20260507020001
+INFO: event SAP_IMPORT_START triggered successfully
+START MAIN IMPORT          S4H I      20260507020004              s4hadm       s4happ01 20260507020001
+STOP  MAIN IMPORT          S4H I      20260507020041              s4hadm       s4happ01 20260507020001
+START tp_getprots          S4H P      20260507020041              s4hadm       s4happ01 20260507020001
+STOP  tp_getprots          S4H P      20260507020045              s4hadm       s4happ01 20260507020001
+STOP  imp all              S4H   0004 20260507020045              s4hadm       s4happ01 20260507020001`,
+
+  '/usr/sap/trans/log/ALOG20260507.log':`ALOG20260507 - SAP Transport System Audit Log
+================================================
+S4HK900001           S4H.I         0000 20260507020004 s4hadm       s4happ01 20260507020001
+S4HK900001           S4H.P         0000 20260507020041 s4hadm       s4happ01 20260507020001
+S4HK900002           S4H.I         0004 20260507020022 s4hadm       s4happ01 20260507020001`,
+
+  '/home/s4hadm/.sapenv_s4happ01.sh':`# @(#) $Id: //bas/793_REL/src/ins/SAPINST/impl/tpls/ind/ind/SAPENV.SH $
+# SAP 환경 설정 (로그인 시 .profile 이 읽어 들인다)
+SAPSYSTEMNAME=S4H; export SAPSYSTEMNAME
+DIR_LIBRARY=/usr/sap/S4H/SYS/exe/run; export DIR_LIBRARY
+LD_LIBRARY_PATH=$DIR_LIBRARY:$LD_LIBRARY_PATH; export LD_LIBRARY_PATH
+PATH=/usr/sap/S4H/D00/exe:/usr/sap/S4H/SYS/exe/run:$PATH; export PATH
+alias cdexe='cd /usr/sap/$SAPSYSTEMNAME/SYS/exe/run'
+alias cdpro='cd /usr/sap/$SAPSYSTEMNAME/SYS/profile'
+alias cdglo='cd /usr/sap/$SAPSYSTEMNAME/SYS/global'
+alias cdD='cd /usr/sap/$SAPSYSTEMNAME/D00'`,
+
+  '/root/.bash_profile':`# ~/.bash_profile
+[ -f ~/.bashrc ] && . ~/.bashrc
+export PATH=$PATH:/usr/sbin:/sbin`,
+  '/root/.bashrc':`alias ll='ls -l'
+alias l='ls -la'`,
+
+  '/var/log/secure':`May  7 08:55:12 s4happ01 sshd[29801]: Accepted publickey for s4hadm from 10.10.1.10 port 51844 ssh2
+May  7 08:55:12 s4happ01 sshd[29801]: pam_unix(sshd:session): session opened for user s4hadm(uid=1001) by (uid=0)
+May  7 09:02:41 s4happ01 su: (to root) s4hadm on pts/0
+May  7 09:02:41 s4happ01 su: pam_unix(su-l:session): session opened for user root(uid=0) by s4hadm(uid=1001)
+May  7 09:11:03 s4happ01 sshd[30177]: Failed password for invalid user admin from 10.10.1.99 port 40122 ssh2
+May  7 09:11:07 s4happ01 sshd[30177]: Failed password for invalid user admin from 10.10.1.99 port 40122 ssh2
+May  7 09:11:10 s4happ01 sshd[30177]: Connection closed by invalid user admin 10.10.1.99 port 40122 [preauth]`,
+
+  '/var/log/zypper.log':`2026-04-20 02:10:11 <1> s4happ01(4121) [zypper] main.cc(main):94 ===== Hi, me zypper 1.14.59
+2026-04-20 02:10:14 <1> s4happ01(4121) [zypp] RpmDb.cc(doInstallPackage):1968 rpm: saptune-3.1.0-150400.15.3.1.x86_64 installed
+2026-04-20 02:10:19 <1> s4happ01(4121) [zypper] main.cc(main):140 ===== Done, exit code 0`,
+
+  '/etc/services':`# SAP 서비스 포트 (sapinst 가 등록) — 디스패처 32<NR>, 게이트웨이 33<NR>, 메시지 서버 36<ASCS NR>
+ssh             22/tcp          # SSH Remote Login Protocol
+sapdp00         3200/tcp        # SAP System Dispatcher Port
+sapdp01         3201/tcp        # SAP System Dispatcher Port
+sapgw00         3300/tcp        # SAP System Gateway Port
+sapgw01         3301/tcp        # SAP System Gateway Port
+sapmsS4H        3601/tcp        # SAP System Message Server Port
+sapctrl00       50013/tcp       # SAP Start Service (sapstartsrv) HTTP
+sapctrl01       50113/tcp       # SAP Start Service (sapstartsrv) HTTP
+saphostctrl     1128/tcp        # SAP Host Agent`,
+
+  '/etc/systemd/system/SAPS4H_01.service':`[Unit]
+Description=SAP Instance SAPS4H_01
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=no
+ExecStart=/usr/sap/S4H/ASCS01/exe/sapstartsrv pf=/usr/sap/S4H/SYS/profile/S4H_ASCS01_s4happ01
+ExecStartPost=/usr/sap/S4H/ASCS01/exe/sapcontrol -nr 01 -function WaitforServiceStarted 120 1
+User=s4hadm
+Group=sapsys
+KillMode=none
+Slice=SAP.slice
+TasksMax=infinity
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target`,
+
+  '/etc/systemd/system/saphostagent.service':`[Unit]
+Description=SAP Host Agent
+After=network.target
+
+[Service]
+Type=forking
+ExecStart=/usr/sap/hostctrl/exe/saphostexec pf=/usr/sap/hostctrl/exe/host_profile -systemd
+ExecStop=/usr/sap/hostctrl/exe/saphostexec -stop pf=/usr/sap/hostctrl/exe/host_profile -systemd
+KillMode=none
+
+[Install]
+WantedBy=multi-user.target`,
+
+  '/usr/sap/hostctrl/exe/host_profile':`SAPSYSTEMNAME = SAP
+SAPSYSTEM = 99
+service/porttypes = SAPHostControl SAPOscol SAPCCMS
+DIR_LIBRARY = /usr/sap/hostctrl/exe
+DIR_EXECUTABLE = /usr/sap/hostctrl/exe
+DIR_PROFILE = /usr/sap/hostctrl/exe
+DIR_GLOBAL = /usr/sap/hostctrl/exe
+DIR_INSTANCE = /usr/sap/hostctrl/exe
+DIR_HOME = /usr/sap/hostctrl/work`,
+
+  '/usr/sap/hostctrl/work/dev_saphostexec':`trc file: "dev_saphostexec", trc level: 1, release: "722"
+[Thr 140521] Thu Apr 23 06:19:38 2026
+[Thr 140521] *** This is the SAP Host Agent, patch 1300 ***
+[Thr 140521] Start sapstartsrv (pid 1633), saposcol (pid 24315)
+[Thr 140521] saphostexec running`,
+  '/usr/sap/hostctrl/work/sapstartsrv.log':`trc file: "sapstartsrv.log", trc level: 0, release: "722"
+pid        1633
+Thu Apr 23 06:19:39 2026
+SAP HA Trace: SAP Microsoft Cluster library '722, patch 1300' initialized
+Initializing SAPHostControl Webservice
+Starting WebService thread, listening on port 1128`,
+  '/usr/sap/hostctrl/work/dev_coll':`trc file: "dev_coll", trc level: 2, release: "722"
+Thu Apr 23 06:19:40 2026
+saposcol: collector started, interval 10 sec
+saposcol: shared memory attached (key 0x4dbe)`,
+});
+// 인스턴스 프로파일의 기동 섹션 — sapstart 가 실행 파일을 dw.sap<SID>_<INST> 등으로 링크해 띄운다 (KBA 2525902)
+FILES_AP['/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01']+=`
+#-----------------------------------------------------------------------
+# Start ABAP system
+#-----------------------------------------------------------------------
+_DW = dw.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_00 = local rm -f $(_DW)
+Execute_01 = local ln -s -f $(DIR_EXECUTABLE)/disp+work$(FT_EXE) $(_DW)
+Start_Program_01 = local $(_DW) pf=$(_PF)
+#-----------------------------------------------------------------------
+# Start internet graphics server
+#-----------------------------------------------------------------------
+_IG = ig.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_02 = local rm -f $(_IG)
+Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/igswd_mt$(FT_EXE) $(_IG)
+Start_Program_02 = local $(_IG) -mode=profile pf=$(_PF)`;
+// 실제 트레이스 파일명은 dev_enq_server (ENSA2 — KBA 3196926). 예전 표기 dev_en 을 교체
+FS_AP['/usr/sap/S4H/ASCS01/work']=['dev_ms','dev_enq_server','sapstart.log'];
+// S4H_MS_s4happ01 은 실재하지 않는 프로파일명이라 제거
+['/usr/sap/S4H/SYS/profile','/sapmnt/S4H/profile'].forEach(d=>{FS_AP[d]=FS_AP[d].filter(e=>e!=='S4H_MS_s4happ01');});
+// /sapmnt/S4H/profile 은 /usr/sap/S4H/SYS/profile 이 가리키는 실제 위치(NFS) — 같은 내용을 보여 준다
+FS_AP['/sapmnt/S4H/profile'].forEach(f=>{const src=FILES_AP['/usr/sap/S4H/SYS/profile/'+f];if(src!==undefined)FILES_AP['/sapmnt/S4H/profile/'+f]=src;});
+
+/* ───────────────────────────────────────────
    AP2 서버(s4happ02, 인스턴스 D01 / NR 01) 파일시스템
    AP1 데이터에서 인스턴스·호스트명만 치환해 파생한다.
    - ASCS01(메시지/엔큐 서버)은 AP1에만 존재
@@ -710,7 +1045,7 @@ function _toAp2(s){
   return s.replace(/D00/g,'D01').replace(/s4happ01/g,'s4happ02').replace(/_S4H_00/g,'_S4H_01').replace(/SAPS4H_00/g,'SAPS4H_01').replace(/-nr 00 /g,'-nr 01 ');
 }
 const _AP2_KEEP_ENTRY=/ASCS|S4H_MS_/;                         // 다른 호스트 소유 프로파일명은 그대로
-const _AP2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$|^\/usr\/sap\/trans\/|DEFAULT\.PFL$/;
+const _AP2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf|services)$|^\/usr\/sap\/trans\/|DEFAULT\.PFL$/;
 const _AP2_KEEP_LINE=/mshost|msserv|SAPGLOBALHOST|dbhost/;
 const FS_AP2={}, FILES_AP2={};
 Object.entries(FS_AP).forEach(([dir,list])=>{
@@ -719,12 +1054,16 @@ Object.entries(FS_AP).forEach(([dir,list])=>{
   FS_AP2[_toAp2(dir)]=list.filter(e=>e!=='ASCS01'&&e!=='SAPS4H_01.service').map(e=>_AP2_KEEP_ENTRY.test(e)?e:_toAp2(e));
 });
 Object.entries(FILES_AP).forEach(([path,body])=>{
-  if(path.includes('ASCS01'))return;
+  // ASCS 관련 파일은 AP1 전용 — 단, 프로파일 디렉터리(/sapmnt, NFS 공유)의 ASCS 프로파일은 AP2 에서도 그대로 보인다
+  const ascsProfile=/\/profile\/S4H_ASCS01_s4happ01$/.test(path);
+  if((path.includes('ASCS01')&&!ascsProfile)||path==='/etc/systemd/system/SAPS4H_01.service')return;
+  if(ascsProfile){FILES_AP2[path]=body;return;}
   FILES_AP2[_toAp2(path)]=_AP2_SHARED_FILE.test(path)?body:body.split('\n').map(l=>
     _AP2_KEEP_LINE.test(l)?l:_toAp2(l)
       .replace(/SAPSYSTEM(\s*=\s*)00/,'SAPSYSTEM$101')
       .replace(/-nr 00/g,'-nr 01')
       .replace(/Instance 00/g,'Instance 01')
+      .replace(/^(M\s+sysno\s+)00$/,'$101')
   ).join('\n');
 });
 /* ───────────────────────────────────────────
@@ -903,6 +1242,144 @@ May  8 09:14:03 s4hdb01 hdbdaemon: nameserver started (PID 34765)
 May  8 09:14:05 s4hdb01 hdbdaemon: indexserver started (PID 34890)
 May  8 09:14:11 s4hdb01 hdbdaemon: all services started, system RUNNING`,
 };
+
+/* ───────────────────────────────────────────
+   추가 파일 내용 (HANA 인스턴스 프로파일 · ini · 환경)
+   인스턴스 프로파일의 _HDB / Start_Program 행은 KBA 3588963 의 정의를 따른다.
+─────────────────────────────────────────── */
+Object.assign(FILES_DB,{
+  '/usr/sap/S4H/SYS/profile/S4H_HDB00_s4hdb01':`SAPSYSTEMNAME = S4H
+SAPSYSTEM = 00
+INSTANCE_NAME = HDB00
+DIR_CT_RUN = $(DIR_EXE_ROOT)/linuxx86_64/hdb
+DIR_EXECUTABLE = $(DIR_INSTANCE)/exe
+DIR_PROFILE = $(DIR_INSTALL)/profile
+_PF = $(DIR_PROFILE)/S4H_HDB00_s4hdb01
+SAPLOCALHOST = s4hdb01
+DIR_HOME = $(DIR_INSTANCE)/$(SAPLOCALHOST)/trace
+SAP_RETRIEVAL_PATH = $(DIR_INSTANCE)/$(SAPLOCALHOST)
+#-----------------------------------------------------------------------
+# Start SAP HANA Database (hdbdaemon → hdb.sap<SID>_<INSTANCE>)
+#-----------------------------------------------------------------------
+_HDB = $(DIR_HOME)/hdb.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
+Execute_01 = local mkdir -p $(DIR_HOME)
+Execute_02 = local rm -f $(_HDB)
+Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/hdbdaemon$(FT_EXE) $(_HDB)
+Start_Program_01 = local $(_HDB) -d -nw -f $(SAP_RETRIEVAL_PATH)/daemon.ini pf=$(_PF)`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/daemon.ini':`[daemon]
+terminationtimeout = 30000
+forcedterminationtimeout = 270000
+maxrestartsperhour = 5
+
+[nameserver]
+arguments = -port 30001
+instances = 1
+
+[compileserver]
+instances = 1
+
+[preprocessor]
+instances = 1
+
+[webdispatcher]
+instances = 1
+
+[indexserver.S4H]
+arguments = -port 30003
+instanceid = 3`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/sapprofile.ini':`[sapprofile]
+SAPSYSTEMNAME = S4H
+SAPSYSTEM = 00
+INSTANCE_NAME = HDB00
+SAPLOCALHOST = s4hdb01
+DIR_INSTANCE = /usr/sap/S4H/HDB00
+DIR_EXECUTABLE = /usr/sap/S4H/HDB00/exe
+DIR_HOME = /usr/sap/S4H/HDB00/s4hdb01/trace`,
+
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/daemon.trc':`[34765]{-1}[-1/-1] 2026-04-23 06:20:01.104221 i Daemon           TrexDaemon.cpp(01210) : ==== Starting hdbdaemon, version 2.00.067.00.1685702766 (fa/hana2sp06) ====
+[34765]{-1}[-1/-1] 2026-04-23 06:20:03.220918 i Daemon           TrexDaemon.cpp(01421) : start program hdbnameserver
+[34765]{-1}[-1/-1] 2026-04-23 06:20:05.330471 i Daemon           TrexDaemon.cpp(01421) : start program hdbpreprocessor
+[34765]{-1}[-1/-1] 2026-04-23 06:20:07.441902 i Daemon           TrexDaemon.cpp(01421) : start program hdbindexserver -port 30003
+[34765]{-1}[-1/-1] 2026-04-23 06:20:09.552340 i Daemon           TrexDaemon.cpp(01421) : start program hdbcompileserver
+[34765]{-1}[-1/-1] 2026-04-23 06:20:11.663015 i Daemon           TrexDaemon.cpp(01421) : start program hdbwebdispatcher
+[34765]{-1}[-1/-1] 2026-04-23 06:20:31.007742 i Daemon           TrexDaemon.cpp(02104) : all services started`,
+
+  '/hana/shared/S4H/global/hdb/custom/config/indexserver.ini':`[memorymanager]
+statement_memory_limit = 64
+
+[persistence]
+log_mode = normal
+
+[sql]
+plan_cache_size = 4294967296`,
+
+  '/hana/shared/S4H/global/hdb/custom/config/nameserver.ini':`[landscape]
+id = 4c2f6a1e-0b3d-4f5a-9c7e-2a1b3c4d5e6f
+master = s4hdb01:30001
+worker = s4hdb01
+active_master = s4hdb01:30001
+roles_s4hdb01 = worker`,
+
+  '/usr/sap/S4H/HDB00/hdbenv.sh':`# HANA 환경 설정 — <sid>adm 로그인 시 읽어 들인다 (발췌)
+export SAPSYSTEMNAME=S4H
+export DIR_INSTANCE=/usr/sap/S4H/HDB00
+export DIR_EXECUTABLE=$DIR_INSTANCE/exe
+export PATH=$DIR_INSTANCE:$DIR_EXECUTABLE:$PATH
+export LD_LIBRARY_PATH=$DIR_EXECUTABLE:$LD_LIBRARY_PATH
+alias cdexe='cd $DIR_EXECUTABLE'
+alias cdhdb='cd $DIR_INSTANCE'
+alias cdtrace='cd $DIR_INSTANCE/$VTHOSTNAME/trace'
+alias cdcoc='cd /usr/sap/$SAPSYSTEMNAME/SYS/global/hdb/custom/config'
+alias cdpy='cd $DIR_INSTANCE/exe/python_support'
+alias cdglo='cd /usr/sap/$SAPSYSTEMNAME/SYS/global'
+alias cdpro='cd /usr/sap/$SAPSYSTEMNAME/SYS/profile'`,
+
+  '/home/s4hadm/.sapenv_s4hdb01.sh':`# SAP 환경 설정 (로그인 시 .profile 이 읽어 들인다)
+SAPSYSTEMNAME=S4H; export SAPSYSTEMNAME
+. /usr/sap/S4H/HDB00/hdbenv.sh`,
+
+  '/root/.bash_profile':`# ~/.bash_profile
+[ -f ~/.bashrc ] && . ~/.bashrc
+export PATH=$PATH:/usr/sbin:/sbin`,
+  '/root/.bashrc':`alias ll='ls -l'
+alias l='ls -la'`,
+
+  '/var/log/secure':`May  8 08:50:03 s4hdb01 sshd[39120]: Accepted publickey for s4hadm from 10.10.1.51 port 40318 ssh2
+May  8 08:50:03 s4hdb01 sshd[39120]: pam_unix(sshd:session): session opened for user s4hadm(uid=1001) by (uid=0)
+May  8 09:03:27 s4hdb01 su: (to root) s4hadm on pts/0
+May  8 09:03:27 s4hdb01 su: pam_unix(su-l:session): session opened for user root(uid=0) by s4hadm(uid=1001)`,
+
+  '/usr/sap/hostctrl/exe/host_profile':`SAPSYSTEMNAME = SAP
+SAPSYSTEM = 99
+service/porttypes = SAPHostControl SAPOscol SAPCCMS
+DIR_LIBRARY = /usr/sap/hostctrl/exe
+DIR_EXECUTABLE = /usr/sap/hostctrl/exe
+DIR_PROFILE = /usr/sap/hostctrl/exe
+DIR_GLOBAL = /usr/sap/hostctrl/exe
+DIR_INSTANCE = /usr/sap/hostctrl/exe
+DIR_HOME = /usr/sap/hostctrl/work`,
+  '/usr/sap/hostctrl/work/dev_saphostexec':`trc file: "dev_saphostexec", trc level: 1, release: "722"
+[Thr 140521] Thu Apr 23 06:19:38 2026
+[Thr 140521] *** This is the SAP Host Agent, patch 1300 ***
+[Thr 140521] Start sapstartsrv (pid 1633), saposcol (pid 3391)
+[Thr 140521] saphostexec running`,
+  '/usr/sap/hostctrl/work/sapstartsrv.log':`trc file: "sapstartsrv.log", trc level: 0, release: "722"
+pid        1633
+Thu Apr 23 06:19:39 2026
+Initializing SAPHostControl Webservice
+Starting WebService thread, listening on port 1128`,
+  '/usr/sap/hostctrl/work/dev_coll':`trc file: "dev_coll", trc level: 2, release: "722"
+Thu Apr 23 06:19:40 2026
+saposcol: collector started, interval 10 sec
+saposcol: shared memory attached (key 0x4dbe)`,
+});
+// 데이터 볼륨 디렉터리의 표식 파일은 실제로도 빈 파일
+['hdb00001','hdb00003.00003'].forEach(d=>{FILES_DB[`/hana/data/S4H/mnt00001/${d}/__DO_NOT_TOUCH_FILES_IN_THIS_DIRECTORY__`]='';});
+// 물리 위치(/hana/shared)와 /usr/sap 쪽 경로는 같은 파일 — 내용을 맞춘다
+FILES_DB['/hana/shared/S4H/profile/S4H_HDB00_s4hdb01']=FILES_DB['/usr/sap/S4H/SYS/profile/S4H_HDB00_s4hdb01'];
+FILES_DB['/hana/shared/S4H/HDB00/trace/backup.log']=FILES_DB['/usr/sap/S4H/HDB00/s4hdb01/trace/backup.log'];
 
 /* ───────────────────────────────────────────
    DB2 서버(s4hdb02, HSR Secondary) 파일시스템
@@ -1283,6 +1760,22 @@ Object.keys(FILE_META).forEach(k=>{
 /* ───────────────────────────────────────────
    명령어별 처리 함수
 ─────────────────────────────────────────── */
+// grep 패턴 → JS 정규식 원문. 기본 정규식의 \| \( \) 를 확장 문법( | ( ) )으로 바꾼다 (a\|b 와 a|b 모두 "또는"으로 동작)
+function grepRe(p){return p.replace(/\\([|()])/g,'$1');}
+
+// 내용을 보여 줄 수 없는 파일(실행 파일·데이터 볼륨·백업·전송 데이터 등)의 종류 — cat / file 공용. 텍스트면 null
+function binaryKind(path){
+  if(/\/(exe|exe\/run|hdbclient)\/[^/]+$/.test(path)&&!/host_profile$|\.py$|\/(startsap|stopsap)$/.test(path))return'ELF 64-bit LSB executable, x86-64, dynamically linked';
+  if(/\.so(\.\d+)*$/.test(path))return'ELF 64-bit LSB shared object, x86-64';
+  if(/\.SAR$/.test(path))return'SAPCAR archive data';
+  if(/datavolume_\d+\.dat$|hdblog\d+\.log$|\/hana\/backup\//.test(path))return'data';
+  if(/\/trans\/(data|cofiles)\/[RK]\d+\.\w+$|\/trans\/buffer\//.test(path))return'data';
+  if(/\/log\/SLOG\d+$/.test(path))return'data';
+  return null;
+}
+// 길어서 시뮬레이터에 싣지 않은 스크립트
+function isLongScript(path){return /\/python_support\/[^/]+\.py$|\/HDB00\/(HDB|HDBSettings\.sh)$|\/exe(\/run)?\/(startsap|stopsap)$/.test(path);}
+
 function doGrep(pattern,filePath,opts){
   const target=rp(filePath);
   let content=FILES[target];
@@ -1293,7 +1786,7 @@ function doGrep(pattern,filePath,opts){
   }
   const invert=opts.includes('v'),ci=opts.includes('i'),linenum=opts.includes('n');
   let re;
-  try{re=new RegExp(pattern,ci?'i':'');}
+  try{re=new RegExp(grepRe(pattern),ci?'i':'');}
   catch(e){ap(`grep: invalid regex '${pattern}': ${e.message}`,'er');return;}
   const matched=content.split('\n').filter(l=>invert?!re.test(l):re.test(l));
   if(opts.includes('c')){ap(String(matched.length));return;} // -c: 일치 행 수만 출력
@@ -1711,7 +2204,7 @@ const CMDS={
         '    sapcontrol -nr 00 -function GetSystemInstanceList',
         '    sapcontrol -nr 00 -function GetAlertTree',
         '    sapcontrol -nr 00 -function GetVersionInfo',
-        '    sapcontrol -nr 00 -function ParameterValue <param>',
+        '    sapcontrol -nr 00 -function ParameterValue INSTANCE_NAME   (프로파일 파라미터)',
         '',
         '  [HANA SQL]',
         '    hdbsql -i 00 -u SYSTEM -p <pw> "SELECT * FROM M_SERVICES"',
@@ -1917,7 +2410,12 @@ const CMDS={
       return;
     }
     if(FS[target])return ap(`cat: ${args[0]}: Is a directory`,'er');
-    if(isFile(target))return ap('(파일 내용 없음 — 시뮬레이션 환경)','mu');
+    if(isFile(target)){
+      if(FILES[target]==='')return;                                   // 빈 파일
+      if(isLongScript(target))return ap('(스크립트 파일 — 시뮬레이터에는 내용을 싣지 않았습니다)','mu');
+      if(binaryKind(target))return ap(`(바이너리 파일 — 내용을 표시하지 않습니다. 종류는 file ${args[0]} 로 확인)`,'mu');
+      return ap('(파일 내용 없음 — 시뮬레이션 환경)','mu');
+    }
     ap(`cat: ${args[0]}: No such file or directory`,'er');
   },
 
@@ -2336,32 +2834,35 @@ const CMDS={
       }else if(func==='GetSystemInstanceList'){
         apl(['OK',...sysRows()],dbOn?'su':'wa');
       }else if(func==='GetVersionInfo'){
-        apl(['OK',
-          'BuildVersion:   2.00.067.00.1685702766',
-          'BuildBranch:    hanab2sp06',
-          'BuildPlatform:  linuxx86_64',
-          'BuildDate:      2023-06-02 12:46:06',
-        ]);
+        // 형식: KBA 3318846 — 'Filename, VersionInfo, Time'. HANA 인스턴스의 sapstartsrv 는 HANA 에 포함된 SAP 커널(753)
+        apl(['OK','Filename, VersionInfo, Time',
+          '/usr/sap/S4H/HDB00/exe/sapstartsrv, 753, patch 1134, changelist 2167538, RKS compatibility level 1, optU (Mar 10 2023, 21:13:38), linuxx86_64, 2023 03 10 22:02:11']);
+        ap('(HANA 자체의 버전은 HDB version 으로 확인합니다)','mu');
       }else if(func==='ParameterValue'){
-        const pv={
-          'indexserver/max_sessions':'5000',
-          'global/persistence/basepath_datavolumes':'/hana/data/S4H',
-          'global/persistence/basepath_logvolumes':'/hana/log/S4H',
-          'global/backup/data_backup_buffer_size':'2048',
-        };
+        // sapcontrol ParameterValue 는 "인스턴스 프로파일" 파라미터를 읽는다 — HANA 의 ini 파라미터는 hdbsql(M_INIFILE_CONTENTS)이나 global.ini 로 확인
+        const pv={SAPSYSTEMNAME:'S4H',SAPSYSTEM:'00',INSTANCE_NAME:'HDB00',SAPLOCALHOST:HOST,DIR_INSTANCE:'/usr/sap/S4H/HDB00',
+          DIR_EXECUTABLE:'/usr/sap/S4H/HDB00/exe',DIR_HOME:`/usr/sap/S4H/HDB00/${HOST}/trace`,DIR_PROFILE:'/usr/sap/S4H/SYS/profile'};
+        if(!param){ap('FAIL: Invalid parameter (usage: -function ParameterValue <parameter>)','er');return;}
         ap('OK','su');
-        ap(`${param} = ${pv[param]||'(파라미터 없음)'}`);
+        ap(pv[param]!==undefined?pv[param]:'');
+        if(pv[param]===undefined)ap(`(시뮬레이터: 프로파일 파라미터 '${param}' 값은 준비돼 있지 않습니다 — ${Object.keys(pv).join(', ')}. HANA ini 파라미터는 global.ini 를 보세요: cdcoc)`,'mu');
       }else if(func==='GetAlertTree'){
-        if(!dbOn){refused();return;}
+        // 머리말: KBA 3227051 의 실제 출력. 노드 구성은 시뮬레이터 요약
+        const t='2026 05 08 09:42:17', dk=diskFullSim?'RED':'GREEN';
         apl(['OK',
-          'NameServerMemory,   ,  , 72,  %',
-          'IndexServerMemory,  ,  , 65,  %',
-          'DataVolumeUsage,    ,  , 24,  %',
-          'LogVolumeUsage,     ,  , 12,  %',
-          'BackupAge,          ,  , 7,   hours',
-        ],'su');
+          'name, parent, ActualValue, description, Time, AnalyseTool, VisibleLevel, HighAlertValue, AlDescription, AlTime, Tid',
+          `S4H, -1, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `${HOST}_S4H_00, 0, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `OperatingSystem, 1, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `CPU_Utilization, 2, GREEN, 9 %, ${t}, , Operator, GREEN, , , `,
+          `Free memory, 2, ${memLowSim?'RED':'GREEN'}, ${memLowSim?'512':'3221'} MB, ${t}, , Operator, GREEN, , , `,
+          `Filesystems, 2, ${dk}, , ${t}, , Operator, ${dk}, , , `,
+          `/hana/data, 5, ${dk}, ${diskFullSim?'96':'24'} %, ${t}, , Operator, ${dk}, , , `,
+          `/hana/log, 5, GREEN, 12 %, ${t}, , Operator, GREEN, , , `,
+        ],diskFullSim||memLowSim?'wa':'');
       }else{
-        ap(`FAIL: method '${func}' not found`,'er');
+        ap('FAIL: Invalid parameter','er');
+        ap(`(시뮬레이터: '${func}' 함수는 지원하지 않습니다 — man sapcontrol 로 지원 목록 확인)`,'mu');
       }
       return;
     }
@@ -2507,16 +3008,36 @@ const CMDS={
       if(pv[param]===undefined)ap(`(시뮬레이터: '${param}' 값은 준비돼 있지 않습니다 — rdisp/wp_no_dia, rdisp/wp_no_btc, icm/server_port_0, em/initial_size_MB, rdisp/mshost)`,'mu');
     }else if(func==='GetEnvironment'){
       apl(['OK',...getApEnv()]);
+    }else if(func==='GetVersionInfo'){
+      // 형식: KBA 3318846 / 2508911 — 'Filename, VersionInfo, Time'
+      const d=`/usr/sap/S4H/${inst.name}/exe`, v='793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:07';
+      apl(['OK','Filename, VersionInfo, Time',
+        `${d}/sapstartsrv, 793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:02`,
+        ...['disp+work','gwrd','icman','R3trans','tp'].map(f=>`${d}/${f}, ${v}`)]);
+    }else if(func==='GetAccessPointList'){
+      // 형식: KBA 2818099 — 'address, port, protocol, processname, active'
+      const ip=hostInfo(HOST).ip, n=inst.nr;
+      apl(['OK','address, port, protocol, processname, active',
+        `${ip}, 5${n}13, HTTP, sapstartsrv, Yes`,`${ip}, 5${n}14, HTTPS, sapstartsrv, Yes`,
+        ...(sapOn?[`${ip}, 32${n}, ENI, disp+work, Yes`,`${ip}, 33${n}, RFC, gwrd, Yes`,`${ip}, 8000, HTTP, icman, Yes`,`${ip}, 44300, HTTPS, icman, Yes`]:[])]);
     }else if(['GetAlertTree','ABAPGetWPTable','GetQueueStatistic','ABAPReadSyslog'].includes(func)){
       // 디스패처/ABAP 에 접속해야 하는 함수 — 인스턴스 정지 시 접속 거부
       if(!sapOn){refused();return;}
       if(func==='GetAlertTree'){
+        // 머리말: KBA 3227051 의 실제 출력. 노드 구성은 시뮬레이터 요약
+        const t='2026 05 07 09:42:17';
         apl(['OK',
-          'ActualResponsetime,  ,  , 42, ms',
-          'FreeMemory,          ,  , 71, %',
-          'CPULoad,             ,  , 12, %',
-          'DiaWPs,              ,  , 6/6, available',
-        ],'su');
+          'name, parent, ActualValue, description, Time, AnalyseTool, VisibleLevel, HighAlertValue, AlDescription, AlTime, Tid',
+          `S4H, -1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `${HOST}_S4H_${inst.nr}, 0, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `R3Services, 1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `Dialog, 2, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `ResponseTime, 3, GREEN, 42 msec, ${t}, , Operator, GREEN, , , `,
+          `Utilisation, 3, GREEN, 17 %, ${t}, , Operator, GREEN, , , `,
+          `OperatingSystem, 1, GREEN, , ${t}, , Operator, GREEN, , , `,
+          `CPU_Utilization, 6, GREEN, 12 %, ${t}, , Operator, GREEN, , , `,
+          `Free memory, 6, ${memLowSim?'RED':'GREEN'}, ${memLowSim?'102':'4221'} MB, ${t}, , Operator, ${memLowSim?'RED':'GREEN'}, , , `,
+        ],memLowSim?'wa':'');
       }else if(func==='ABAPGetWPTable'){
         // 열 구성·값 형식(Start=yes/no, Cpu=h:mm:ss, Time=초): KBA 2791392 의 실제 출력
         apl(['OK',
@@ -3397,22 +3918,22 @@ const CMDS={
     if(!args.includes('-version')&&!args.includes('--version')&&!args.includes('-V')){
       ap('usage: disp+work -version | -V','wa');return;
     }
+    // 블록 구성: Note 2293782(753) 의 실제 출력 — 793 의 블록은 Note 에 없어 같은 구성에 값만 맞춤. 'compiled on' 형식: KBA 3032720
     apl([
+      '--------------------',
       'disp+work information',
-      `kernel release                793`,
-      `kernel make variant           793_REL`,
-      `ABAP Load Version             4`,
-      `compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1`,
-      `compiled for                  64 BIT`,
-      `compilation mode              UNICODE`,
-      `compile time                  Jan 15 2024 03:22:41`,
-      `update level                  0`,
-      `patch number                  700`,
-      `source id                     0.793`,
-      `RKS compatibility level       0`,
-      `supported environment`,
-      `  database (SAP, table SVERS) 793`,
-      `  operating system            SUSE LINUX 15`,
+      '--------------------',
+      '',
+      'kernel release                793',
+      'kernel make variant           793_REL',
+      'compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1 use-pr220929 for linuxx86_64',
+      'compiled for                  64 BIT',
+      'compilation mode              UNICODE',
+      'compile time                  Jan 15 2024 03:22:41',
+      'update level                  0',
+      'patch number                  100',
+      'source id                     0.100',
+      'RKS compatibility level       0',
     ]);
   },
 
@@ -3895,6 +4416,18 @@ const CMDS={
   alias(args){
     if(args.length){ap('(시뮬레이터: alias 정의는 지원하지 않습니다 — 인자 없이 실행하면 목록을 봅니다)','wa');return;}
     Object.keys(CD_ALIASES[activeTab]).forEach(k=>ap(`alias ${k}='cd ${cdAliasTarget(k)}'`));
+  },
+  file(args){
+    if(!args.length){ap('Usage: file <경로>...','wa');return;}
+    args.filter(a=>!a.startsWith('-')).forEach(a=>{
+      const t=rp(a);
+      if(FS[t])return ap(`${a}: directory`);
+      if(!isFile(t))return ap(`${a}: cannot open \`${a}' (No such file or directory)`,'er');
+      const body=FILES[t];
+      const kind=binaryKind(t)||(isLongScript(t)?(/\.py$/.test(t)?'Python script, ASCII text executable':'Bourne-Again shell script, ASCII text executable')
+        :body===''?'empty':body&&body.startsWith('#!')?'Bourne-Again shell script, ASCII text executable':/[^\x00-\x7f]/.test(body||'')?'UTF-8 Unicode text':'ASCII text');
+      ap(`${a}: ${kind}`);
+    });
   },
   // <sid>adm 로그인 스크립트(sapenv / hdbenv.sh)가 정의하는 이동 별칭 — cdexe, cdpro, cdglo, cdD / cdhdb, cdtrace, cdcoc, cdpy
   cdexe(){cdAlias('cdexe');}, cdpro(){cdAlias('cdpro');}, cdglo(){cdAlias('cdglo');}, cdD(){cdAlias('cdD');},
@@ -5583,7 +6116,7 @@ function applyFilter(f,lines){
       const pat=a.find(x=>!isOpt(x));
       if(pat===undefined)return{error:'사용법: … | grep [-i|-v|-c|-n] <pattern>',cls:'wa'};
       let re;
-      try{re=new RegExp(pat,opt('i')?'i':'');}
+      try{re=new RegExp(grepRe(pat),opt('i')?'i':'');}
       catch(e){return{error:`grep: invalid regex '${pat}': ${e.message}`,cls:'er'};}
       const invert=opt('v'),out=[];
       lines.forEach((l,i)=>{
@@ -5938,7 +6471,7 @@ const CMD_DOC={
   systemctl:['systemctl status|start|stop|restart|is-active <유닛> | systemctl list-units','systemd 유닛 관리 — SAP 인스턴스의 sapstartsrv 는 SAP<SID>_<NR>.service (start/stop 은 root)'],
   startsap:['startsap [r3|ascs]','SAP 시스템 기동 (deprecated — sapcontrol 권장, SAP Note 809477)'],
   stopsap:['stopsap [r3|ascs]','SAP 시스템 정지 (deprecated — sapcontrol 권장)'],
-  sapcontrol:['sapcontrol -nr <NR> -function <함수> [인자]','sapstartsrv 웹서비스 호출. 함수: GetProcessList, GetSystemInstanceList, Start, Stop, StartSystem, StopSystem, StartService <SID>, RestartService, ABAPGetWPTable, GetQueueStatistic, ABAPReadSyslog, GetAlertTree, GetVersionInfo, GetEnvironment, ParameterValue <이름>'],
+  sapcontrol:['sapcontrol -nr <NR> -function <함수> [인자]','sapstartsrv 웹서비스 호출. 함수: GetProcessList, GetSystemInstanceList, Start, Stop, StartSystem, StopSystem, StartService <SID>, RestartService, ABAPGetWPTable, GetQueueStatistic, ABAPReadSyslog, GetAlertTree, GetVersionInfo, GetAccessPointList, GetEnvironment, ParameterValue <이름>. 종료 코드: GetProcessList 3=전부 기동 / 4=전부 정지'],
   dpmon:['dpmon [pf=<프로파일>]','디스패처 모니터 (OS 레벨 SM50)'],
   sm50:['sm50','Work Process 개요 (시뮬레이터 전용 단축 명령)'],
   R3trans:['R3trans -d','DB 접속 테스트 — 결과는 trans.log, 종료 코드 0000 이 정상'],
@@ -5979,6 +6512,7 @@ const CMD_DOC={
   cdcoc:['cdcoc','HANA 사용자 설정 디렉터리로 이동 (…/global/hdb/custom/config)'],
   cdpy:['cdpy','HANA Python 지원 스크립트 디렉터리로 이동 (…/exe/python_support)'],
   fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
+  file:['file <경로>','파일 종류 판별 (텍스트 / 실행 파일 / 디렉터리 …)'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
   which:['which <명령>','명령의 실행 파일 경로'],
   help:['help','현재 서버에서 쓸 수 있는 명령 목록'],
