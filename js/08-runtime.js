@@ -634,6 +634,14 @@ document.getElementById('ci').addEventListener('keydown',e=>{
   else if(e.key==='q'&&pagerActive){e.preventDefault();pagerQuit();}
 });
 
+// Esc: 퀴즈 목록 닫기 / 마우스로 힌트 버튼을 누른 뒤에는 입력창으로 포커스 복귀 (키보드 조작 시에는 버튼에 포커스 유지)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&typeof QuizUI!=='undefined'&&QuizUI.isListOpen())QuizUI.closeList();
+});
+document.addEventListener('click',e=>{
+  if(e.detail>0&&e.target&&e.target.closest&&e.target.closest('.hb button'))_focus('ci');
+});
+
 /* ───────────────────────────────────────────
    초기 화면
 ─────────────────────────────────────────── */

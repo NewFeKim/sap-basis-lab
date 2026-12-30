@@ -854,3 +854,25 @@ const QUIZZES=[
   },
 ];
 
+/* ───────────────────────────────────────────
+   카테고리 공통 완료 해설 — 퀴즈에 고유 explain 이 없을 때 표시 (QuizEngine._complete → quizExplain)
+─────────────────────────────────────────── */
+const QUIZ_CAT_EXPLAIN={
+  'A. SAP 기동/정지':'기동은 DB → (A)SCS → 애플리케이션 서버, 정지는 그 반대 순서입니다. Work Process 는 기동할 때 DB 에 접속하므로 DB 가 먼저 떠 있어야 합니다.\nstartsap/stopsap 은 deprecated 이고 sapcontrol(sapstartsrv 웹서비스 호출)이 표준입니다.',
+  'B. 프로세스 모니터링':'GetProcessList 는 인스턴스를 구성하는 프로세스 단위 상태, ABAPGetWPTable/dpmon 은 Work Process 단위 상태를 봅니다.\nOS 의 ps 에는 disp+work 가 dw.sap<SID>_<인스턴스> 라는 이름으로 보인다는 점을 기억하세요.',
+  'C. 파일/로그 분석':'장애 분석은 work 디렉터리의 dev_* 트레이스(dev_disp·dev_w<n>·dev_ms)와 /var/log/messages 에서 시작합니다.\n파일 전체를 열기보다 grep·tail 로 시각과 키워드(ERROR, 신호 번호)를 좁혀 가는 습관이 중요합니다.',
+  'D. 프로파일 파라미터':'파라미터 값은 DEFAULT.PFL(시스템 공통) → 인스턴스 프로파일 순으로 덮어씁니다. 파일에 적힌 값과 실행 중인 값이 다를 수 있으므로\nsappfpar(파일 기준)와 sapcontrol ParameterValue(실행 중 값)를 구분해서 확인합니다.',
+  'E. 네트워크/포트':'SAP 포트는 인스턴스 번호로 정해집니다 — 디스패처 32<NR>, 게이트웨이 33<NR>, 메시지 서버 36<NR>, sapstartsrv 5<NR>13, HANA SQL 3<NR>13/15.\n"접속이 안 된다"는 신고는 이름 해석(nslookup) → 도달성(ping) → 포트(telnet/netstat) 순으로 좁힙니다.',
+  'F. HANA DB 관리':'HANA 상태는 OS 에서 HDB info / sapcontrol 로, 내부 상태는 hdbsql 로 M_* 모니터링 뷰를 조회해 확인합니다.\nMDC(테넌트) 구조에서는 SYSTEMDB 와 테넌트 DB 가 별도 서비스·포트를 가진다는 점에 유의하세요.',
+  'G. HANA 백업':'백업은 "성공했다"가 아니라 "복구할 수 있다"가 기준입니다. M_BACKUP_CATALOG 로 최근 성공 백업과 로그 백업 연속성을 확인하고,\nhdbbackupdiag/hdbbackupcheck 로 카탈로그와 파일 무결성을 점검합니다.',
+  'H. 디스크/스토리지':'df 는 파일시스템 단위, du 는 디렉터리 단위 사용량입니다. /usr/sap·/sapmnt·/hana/data·/hana/log 가 가득 차면 인스턴스가 멈추므로\n임계치(보통 80~90%) 이전에 원인 디렉터리를 du 로 찾아 정리합니다.',
+  'I. 메모리/성능':'free 의 available 과 swap 사용량, vmstat 의 si/so(스왑 인/아웃), top 의 상위 프로세스를 함께 봅니다.\nHANA 서버는 메모리 대부분을 쓰는 것이 정상이므로 "used 가 높다"만으로 장애로 판단하지 않습니다.',
+  'J. 긴급대응 - 디스크풀':'디스크 풀은 원인 파일시스템 확인(df) → 큰 디렉터리 추적(du) → 지워도 되는 대상 판단(오래된 트레이스·코어·백업) 순서로 대응합니다.\n운영 중인 데이터/로그 볼륨 파일을 OS 에서 직접 지우면 안 됩니다.',
+  'K. 긴급대응 - 메모리':'메모리 부족은 어떤 프로세스가 쓰는지(top) → 스왑이 실제로 도는지(vmstat si/so) → SAP/HANA 내부 한도 설정 순으로 봅니다.\n스왑이 지속적으로 발생하면 응답 시간이 급격히 나빠집니다.',
+  'L. 보안/감사':'보안 감사 로그와 OS 사용자·권한은 "누가, 언제, 무엇을" 했는지 추적하는 근거입니다. <sid>adm 과 sapsys 그룹, 프로파일·키 파일의 권한을 주기적으로 점검합니다.',
+  'M. 서비스 관리':'systemd 는 sapstartsrv(SAP Start Service)와 SAP Host Agent 같은 "서비스"를 관리하고, SAP 인스턴스 자체의 기동/정지는 sapcontrol 로 합니다.\n두 계층을 구분하면 "서비스는 active 인데 인스턴스는 내려가 있다" 같은 상황을 이해할 수 있습니다.',
+  'N. 환경 설정':'<sid>adm 의 환경변수(SAPSYSTEMNAME, DIR_*, PATH)는 로그인 스크립트가 설정합니다. su 뒤에 - 를 붙여야 로그인 셸로 전환되어 이 환경이 적용됩니다.',
+  'O. 시스템 정보':'커널 릴리스·패치 레벨(disp+work -version), OS 버전(uname), 호스트 정보는 SAP 지원 요청이나 Note 적용 가능 여부 판단에 가장 먼저 필요한 정보입니다.',
+  'P. 종합 시나리오':'실무 점검은 한 명령으로 끝나지 않습니다. 인스턴스 상태 → 프로세스 → 로그 → OS 자원 → DB 순으로 범위를 넓혀 가며, 정상일 때의 모습을 알고 있어야 이상을 알아볼 수 있습니다.',
+  'Q. HA 이중화':'HANA System Replication 에서 Secondary 는 로그를 받아 재생만 하며(읽기 허용 구성이 아니면) SQL 접속을 받지 않습니다.\n장애 시 Secondary 에서 테이크오버하고, 복구된 옛 Primary 는 sr_register 로 Secondary 로 다시 등록합니다.',
+};

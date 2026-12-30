@@ -6,6 +6,9 @@
 <title>SAP Basis Training Terminal</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
+/* 버튼 기본 모양 초기화 — 탭·힌트·퀴즈 컨트롤은 모두 <button> (키보드 포커스 가능). 개별 모양은 아래 클래스가 지정 */
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit;line-height:inherit}
+button:focus-visible,select:focus-visible,#qz-search:focus-visible,.qz-chk input:focus-visible{outline:2px solid #58a6ff;outline-offset:2px;border-radius:3px}
 
 /* ── 페이지 (화이트 톤) ── */
 body{
@@ -77,7 +80,7 @@ body{
 .pl{color:#56d364;font-size:13px;white-space:nowrap;flex-shrink:0}
 #ci{flex:1;background:transparent;border:none;outline:none;color:#e6edf3;font-family:'Menlo','Courier New',monospace;font-size:13px;caret-color:#e6edf3}
 .hb{padding:6px 18px;background:#161b22;font-size:11px;color:#6e7681;border-top:1px solid #21262d;flex-shrink:0;display:flex;gap:12px;flex-wrap:wrap}
-.hb span{cursor:pointer;transition:color .1s}.hb span:hover{color:#c9d1d9}
+.hb button{cursor:pointer;transition:color .1s}.hb button:hover{color:#c9d1d9}
 
 /* ── 반응형 ── */
 /* 태블릿 (≤1024px) */
@@ -97,14 +100,23 @@ body{
   .hb{padding:5px 12px;gap:10px}
   .tt{font-size:10px}
 }
-/* ── GitHub Star 버튼 ── */
-#star-btn{position:fixed;top:18px;right:20px;z-index:500;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 18px;background:#1f2937;color:#fbbf24;text-decoration:none;font-family:system-ui,-apple-system,sans-serif;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.28);transition:background .15s,transform .15s,box-shadow .15s;user-select:none}
-#star-btn:hover{background:#374151;transform:translateY(-2px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+/* ── GitHub Star 버튼 ──
+   기본은 페이지 헤더 줄에 들어가는 작은 알약 모양 — 터미널 우상단의 퀴즈·글씨 크기 버튼을 가리지 않는다.
+   터미널(max 1400px) 바깥에 여백이 생기는 넓은 화면에서만 큰 카드 모양으로 표시한다. */
+#star-btn{position:fixed;top:13px;right:20px;z-index:500;display:flex;flex-direction:row;align-items:center;gap:6px;padding:5px 12px;background:#1f2937;color:#fbbf24;text-decoration:none;font-family:system-ui,-apple-system,sans-serif;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.2);transition:background .15s,transform .15s,box-shadow .15s;user-select:none}
+#star-btn:hover{background:#374151;transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #star-btn:active{transform:translateY(0)}
-.star-ico{font-size:22px;line-height:1}
+#star-btn:focus-visible{outline:2px solid #58a6ff;outline-offset:2px}
+.star-ico{font-size:14px;line-height:1}
 .star-lbl{font-size:12px;font-weight:700;letter-spacing:.3px;color:#fbbf24}
-.star-sub{font-size:9px;color:#9ca3af;font-weight:400;white-space:nowrap}
-@media(max-width:640px){#star-btn{top:12px;right:12px;padding:8px 14px}.star-ico{font-size:18px}.star-lbl{font-size:11px}.star-sub{display:none}}
+.star-sub{display:none;font-size:9px;color:#9ca3af;font-weight:400;white-space:nowrap}
+@media(min-width:1720px){
+  #star-btn{top:18px;flex-direction:column;gap:2px;padding:10px 18px;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.28)}
+  .star-ico{font-size:22px}.star-sub{display:block}
+}
+@media(max-width:1024px){#star-btn{top:8px;right:14px}}
+/* 모바일: 페이지 헤더가 없어 터미널 타이틀바 위에 놓이므로, 타이틀바 오른쪽을 비워 퀴즈 버튼이 가려지지 않게 한다 */
+@media(max-width:640px){#star-btn{top:6px;right:8px;padding:4px 10px}.star-lbl{font-size:11px}.tb{padding-right:84px}}
 /* ── 글씨 크기 조절 ── */
 .fs-ctrl{display:flex;align-items:center;gap:3px;margin-left:auto;flex-shrink:0}
 .fs-btn{cursor:pointer;font-size:11px;font-weight:bold;color:#6e7681;padding:2px 7px;border:1px solid #30363d;border-radius:4px;user-select:none;transition:color .1s,background .1s;font-family:sans-serif}
@@ -122,13 +134,19 @@ body{
 .qz-ohd-sub{font-size:11px;color:#6e7681;margin-left:8px}
 .qz-close{font-size:11px;color:#58a6ff;cursor:pointer;padding:3px 8px;border:1px solid #30363d;border-radius:4px}
 .qz-close:hover{background:#1f2937}
+.qz-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:#0d1117;border-bottom:1px solid #21262d;font-size:11px;color:#8b949e;flex-shrink:0}
+#qz-search{flex:1;min-width:160px;max-width:340px;background:#161b22;border:1px solid #30363d;border-radius:5px;color:#c9d1d9;padding:4px 8px;font:inherit}
+#qz-diff-sel{background:#161b22;border:1px solid #30363d;border-radius:5px;color:#c9d1d9;padding:3px 6px;font:inherit}
+.qz-chk{display:flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
+#qz-count{margin-left:auto;color:#6e7681}
+.qz-empty{font-size:12px;color:#6e7681;padding:24px 0;text-align:center}
 #qz-cats{flex:1;overflow-y:auto;padding:12px 16px}
 #qz-cats::-webkit-scrollbar{width:5px}
 #qz-cats::-webkit-scrollbar-thumb{background:#30363d;border-radius:3px}
 .qz-cat-hd{font-size:11px;color:#e3b341;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.5px}
 .qz-cat-hd:first-child{margin-top:0}
 .qz-items{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
-.qz-item{font-size:11px;padding:5px 10px;border:1px solid #30363d;border-radius:5px;cursor:pointer;color:#c9d1d9;background:#0d1117;transition:all .15s;min-width:160px}
+.qz-item{font-size:11px;padding:5px 10px;border:1px solid #30363d;border-radius:5px;cursor:pointer;color:#c9d1d9;background:#0d1117;transition:all .15s;min-width:160px;text-align:left}
 .qz-item:hover{border-color:#58a6ff;color:#58a6ff;background:#0f1923}
 .qz-item.done{border-color:#238636;color:#56d364}
 .qz-item.done::after{content:' ✓'}
@@ -144,8 +162,8 @@ body{
 .qz-badge.free{background:#2f2a10;color:#e3b341}
 #qz-instr{font-size:12px;color:#c9d1d9;line-height:1.6;margin-bottom:6px;white-space:pre-wrap}
 .qz-ctrl{display:flex;gap:10px;font-size:11px;flex-wrap:wrap}
-.qz-ctrl span{cursor:pointer;color:#6e7681;transition:color .1s;padding:2px 0}
-.qz-ctrl span:hover{color:#c9d1d9}
+.qz-ctrl button{cursor:pointer;color:#6e7681;transition:color .1s;padding:2px 0}
+.qz-ctrl button:hover{color:#c9d1d9}
 .qz-ctrl .qz-hint-btn{color:#e3b341}.qz-ctrl .qz-hint-btn:hover{color:#f5c842}
 .qz-ctrl .qz-abort{color:#f85149}.qz-ctrl .qz-abort:hover{color:#ff6b6b}
 .qz-ctrl .qz-done-btn{color:#56d364;background:#0d2a0d;border:1px solid #56d364;padding:1px 8px;border-radius:4px}.qz-ctrl .qz-done-btn:hover{background:#1a4a1a}
@@ -165,124 +183,124 @@ body{
     <div class="dot dr"></div><div class="dot dy"></div><div class="dot dg"></div>
     <span class="tt" id="tt-title">SAP Basis Training Terminal — AP Server (SLES 15 SP4) — SID: S4H</span>
     <div class="fs-ctrl">
-      <span class="fs-btn fs-disabled" id="fs-dec" onclick="adjFs(-1)" title="글씨 작게">A−</span>
+      <button type="button" class="fs-btn fs-disabled" id="fs-dec" onclick="adjFs(-1)" title="글씨 작게" aria-label="글씨 작게">A−</button>
       <span id="fs-val">13px</span>
-      <span class="fs-btn" id="fs-inc" onclick="adjFs(1)" title="글씨 크게">A+</span>
+      <button type="button" class="fs-btn" id="fs-inc" onclick="adjFs(1)" title="글씨 크게" aria-label="글씨 크게">A+</button>
     </div>
-    <span class="qz-btn" onclick="QuizUI.openList()">📝 퀴즈</span>
+    <button type="button" class="qz-btn" onclick="QuizUI.openList()">📝 퀴즈</button>
   </div>
   <div class="stabs">
     <!-- 모드 토글 -->
     <div class="mode-wrap">
-      <span class="mode-btn on" id="mode-single" onclick="setHaMode(false)">단일</span>
-      <span class="mode-btn"    id="mode-ha"     onclick="setHaMode(true)">이중화</span>
+      <button type="button" class="mode-btn on" id="mode-single" aria-pressed="true" onclick="setHaMode(false)">단일</button>
+      <button type="button" class="mode-btn" id="mode-ha" aria-pressed="false" onclick="setHaMode(true)">이중화</button>
     </div>
     <!-- 단일 모드 탭 (기본 표시) -->
-    <div class="stab on"    id="tab-ap"  onclick="switchServer('ap1')">AP Server (s4happ01)</div>
-    <div class="stab db-tab" id="tab-db" onclick="switchServer('db1')">DB Server (s4hdb01)</div>
+    <button type="button" class="stab on"    id="tab-ap"  onclick="switchServer('ap1')">AP Server (s4happ01)</button>
+    <button type="button" class="stab db-tab" id="tab-db" onclick="switchServer('db1')">DB Server (s4hdb01)</button>
     <!-- 이중화 모드 탭 (hidden) -->
-    <div class="stab"       id="tab-ap1" style="display:none" onclick="switchServer('ap1')">AP1 s4happ01</div>
-    <div class="stab"       id="tab-ap2" style="display:none" onclick="switchServer('ap2')">AP2 s4happ02</div>
-    <div class="stab db-tab" id="tab-db1" style="display:none" onclick="switchServer('db1')">DB1 s4hdb01</div>
-    <div class="stab db-tab" id="tab-db2" style="display:none" onclick="switchServer('db2')">DB2 s4hdb02</div>
+    <button type="button" class="stab"       id="tab-ap1" style="display:none" onclick="switchServer('ap1')">AP1 s4happ01</button>
+    <button type="button" class="stab"       id="tab-ap2" style="display:none" onclick="switchServer('ap2')">AP2 s4happ02</button>
+    <button type="button" class="stab db-tab" id="tab-db1" style="display:none" onclick="switchServer('db1')">DB1 s4hdb01</button>
+    <button type="button" class="stab db-tab" id="tab-db2" style="display:none" onclick="switchServer('db2')">DB2 s4hdb02</button>
   </div>
-  <div class="out" id="output"></div>
+  <div class="out" id="output" role="log" aria-live="polite" aria-label="터미널 출력"></div>
   <div class="pg" id="pager">
     <span id="pg-info"></span>
-    <span style="color:#58a6ff;cursor:pointer" onclick="pagerNext()">Space: 다음 페이지</span>
-    <span style="color:#8b949e;cursor:pointer" onclick="pagerQuit()">q: 종료</span>
+    <button type="button" style="color:#58a6ff;cursor:pointer" onclick="pagerNext()">Space: 다음 페이지</button>
+    <button type="button" style="color:#8b949e;cursor:pointer" onclick="pagerQuit()">q: 종료</button>
   </div>
   <div class="ir">
     <span class="pl" id="pl">s4hadm@s4happ01:/usr/sap/S4H&gt;</span>
-    <input id="ci" type="text" autocomplete="off" spellcheck="false" autofocus placeholder="명령어 입력 (help 로 목록 확인)..." />
+    <input id="ci" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus aria-label="명령어 입력" placeholder="명령어 입력 (help 로 목록 확인)..." />
   </div>
   <!-- AP 서버 힌트 버튼 -->
-  <div class="hb" id="hb-ap">
-    <span onclick="rc('startsap')">startsap</span>
-    <span onclick="rc('stopsap')">stopsap</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 00 -function ABAPGetWPTable')">ABAPGetWPTable</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetQueueStatistic')">GetQueueStatistic</span>
-    <span onclick="rc('sapcontrol -nr 00 -function ABAPReadSyslog')">ABAPReadSyslog</span>
-    <span onclick="rc('dpmon')">dpmon</span>
-    <span onclick="rc('ps aux | grep dw')">ps|grep dw</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/D00/work/dev_w0')">tail -f dev_w0</span>
-    <span onclick="rc('grep ERROR /usr/sap/S4H/D00/work/dev_w0')">grep ERROR</span>
-    <span onclick="rc('find /usr/sap/S4H -name &quot;*.log&quot;')">find *.log</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('free -m')">free -m</span>
-    <span onclick="rc('netstat -tlnp')">netstat</span>
-    <span onclick="rc('vi /usr/sap/S4H/SYS/profile/DEFAULT.PFL')">vi profile</span>
-    <span onclick="rc('R3trans -d')">R3trans -d</span>
-    <span onclick="rc('env | grep SAP')">env|grep SAP</span>
-    <span onclick="rc('disp+work -version')">disp+work -ver</span>
-    <span onclick="rc('iostat -x')">iostat -x</span>
-    <span onclick="rc('tp showbuffer S4H')">tp showbuffer</span>
-    <span onclick="rc('nslookup s4hdb01')">nslookup</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('dmesg')">dmesg</span>
-    <span onclick="rc('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01')">sappfpar check</span>
-    <span onclick="rc('sapcontrol -nr 00 -function RestartService')">RestartService</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-ap" role="group" aria-label="AP 서버 명령 바로가기">
+    <button type="button" onclick="rc('startsap')">startsap</button>
+    <button type="button" onclick="rc('stopsap')">stopsap</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function ABAPGetWPTable')">ABAPGetWPTable</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetQueueStatistic')">GetQueueStatistic</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function ABAPReadSyslog')">ABAPReadSyslog</button>
+    <button type="button" onclick="rc('dpmon')">dpmon</button>
+    <button type="button" onclick="rc('ps aux | grep dw')">ps|grep dw</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/D00/work/dev_w0')">tail -f dev_w0</button>
+    <button type="button" onclick="rc('grep ERROR /usr/sap/S4H/D00/work/dev_w0')">grep ERROR</button>
+    <button type="button" onclick="rc('find /usr/sap/S4H -name &quot;*.log&quot;')">find *.log</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('free -m')">free -m</button>
+    <button type="button" onclick="rc('netstat -tlnp')">netstat</button>
+    <button type="button" onclick="rc('vi /usr/sap/S4H/SYS/profile/DEFAULT.PFL')">vi profile</button>
+    <button type="button" onclick="rc('R3trans -d')">R3trans -d</button>
+    <button type="button" onclick="rc('env | grep SAP')">env|grep SAP</button>
+    <button type="button" onclick="rc('disp+work -version')">disp+work -ver</button>
+    <button type="button" onclick="rc('iostat -x')">iostat -x</button>
+    <button type="button" onclick="rc('tp showbuffer S4H')">tp showbuffer</button>
+    <button type="button" onclick="rc('nslookup s4hdb01')">nslookup</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('dmesg')">dmesg</button>
+    <button type="button" onclick="rc('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01')">sappfpar check</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function RestartService')">RestartService</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- DB 서버 힌트 버튼 -->
-  <div class="hb" id="hb-db" style="display:none">
-    <span onclick="rc('HDB info')">HDB info</span>
-    <span onclick="rc('HDB start')">HDB start</span>
-    <span onclick="rc('HDB stop')">HDB stop</span>
-    <span onclick="rc('HDB version')">HDB version</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICES&quot;')">M_SERVICES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DATABASES&quot;')">M_DATABASES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DISK_USAGE&quot;')">M_DISK_USAGE</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_BACKUP_CATALOG&quot;')">M_BACKUP_CATALOG</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_CONNECTIONS&quot;')">M_CONNECTIONS</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SYSTEM_OVERVIEW&quot;')">M_SYSTEM_OVERVIEW</span>
-    <span onclick="rc('hdbuserstore list')">hdbuserstore list</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_VOLUME_SIZES&quot;')">M_VOLUME_SIZES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_LICENSE&quot;')">M_LICENSE</span>
-    <span onclick="rc('hdbcons &quot;replication info&quot;')">hdbcons</span>
-    <span onclick="rc('hdbbackupdiag --check')">hdbbackupdiag</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</span>
-    <span onclick="rc('sapcontrol -nr 00 -function Stop')">sc Stop</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('hdbnsutil -sr_state')">sr_state</span>
-    <span onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</span>
-    <span onclick="rc('iostat -x')">iostat -x</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('env | grep HDB')">env|grep HDB</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-db" style="display:none" role="group" aria-label="DB 서버 명령 바로가기">
+    <button type="button" onclick="rc('HDB info')">HDB info</button>
+    <button type="button" onclick="rc('HDB start')">HDB start</button>
+    <button type="button" onclick="rc('HDB stop')">HDB stop</button>
+    <button type="button" onclick="rc('HDB version')">HDB version</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICES&quot;')">M_SERVICES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DATABASES&quot;')">M_DATABASES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DISK_USAGE&quot;')">M_DISK_USAGE</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_BACKUP_CATALOG&quot;')">M_BACKUP_CATALOG</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_CONNECTIONS&quot;')">M_CONNECTIONS</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SYSTEM_OVERVIEW&quot;')">M_SYSTEM_OVERVIEW</button>
+    <button type="button" onclick="rc('hdbuserstore list')">hdbuserstore list</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_VOLUME_SIZES&quot;')">M_VOLUME_SIZES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_LICENSE&quot;')">M_LICENSE</button>
+    <button type="button" onclick="rc('hdbcons &quot;replication info&quot;')">hdbcons</button>
+    <button type="button" onclick="rc('hdbbackupdiag --check')">hdbbackupdiag</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function Stop')">sc Stop</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_state')">sr_state</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</button>
+    <button type="button" onclick="rc('iostat -x')">iostat -x</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('env | grep HDB')">env|grep HDB</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- AP2 힌트 버튼 (이중화 모드 전용) -->
-  <div class="hb" id="hb-ap2" style="display:none">
-    <span onclick="rc('startsap')">startsap</span>
-    <span onclick="rc('stopsap')">stopsap</span>
-    <span onclick="rc('sapcontrol -nr 01 -function GetProcessList')">GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 01 -function ABAPGetWPTable')">ABAPGetWPTable</span>
-    <span onclick="rc('dpmon')">dpmon</span>
-    <span onclick="rc('ps aux | grep dw')">ps|grep dw</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/D01/work/dev_w0')">tail -f dev_w0</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('free -m')">free -m</span>
-    <span onclick="rc('netstat -tlnp')">netstat</span>
-    <span onclick="rc('disp+work -version')">disp+work -ver</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-ap2" style="display:none" role="group" aria-label="AP2 서버 명령 바로가기">
+    <button type="button" onclick="rc('startsap')">startsap</button>
+    <button type="button" onclick="rc('stopsap')">stopsap</button>
+    <button type="button" onclick="rc('sapcontrol -nr 01 -function GetProcessList')">GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 01 -function ABAPGetWPTable')">ABAPGetWPTable</button>
+    <button type="button" onclick="rc('dpmon')">dpmon</button>
+    <button type="button" onclick="rc('ps aux | grep dw')">ps|grep dw</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/D01/work/dev_w0')">tail -f dev_w0</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('free -m')">free -m</button>
+    <button type="button" onclick="rc('netstat -tlnp')">netstat</button>
+    <button type="button" onclick="rc('disp+work -version')">disp+work -ver</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- DB2 힌트 버튼 (이중화 모드 전용) -->
-  <div class="hb" id="hb-db2" style="display:none">
-    <span onclick="rc('HDB info')">HDB info</span>
-    <span onclick="rc('HDB start')">HDB start</span>
-    <span onclick="rc('HDB stop')">HDB stop</span>
-    <span onclick="rc('HDB version')">HDB version</span>
-    <span onclick="rc('hdbnsutil -sr_state')">sr_state</span>
-    <span onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('env | grep HDB')">env|grep HDB</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-db2" style="display:none" role="group" aria-label="DB2 서버 명령 바로가기">
+    <button type="button" onclick="rc('HDB info')">HDB info</button>
+    <button type="button" onclick="rc('HDB start')">HDB start</button>
+    <button type="button" onclick="rc('HDB stop')">HDB stop</button>
+    <button type="button" onclick="rc('HDB version')">HDB version</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_state')">sr_state</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('env | grep HDB')">env|grep HDB</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- 활성 퀴즈 패널 (힌트바 아래, 입력줄 위) -->
   <div id="qz-active">
@@ -293,23 +311,32 @@ body{
     </div>
     <div id="qz-instr"></div>
     <div class="qz-ctrl">
-      <span class="qz-hint-btn" onclick="QuizUI.showHint()">💡 힌트 보기</span>
-      <span onclick="QuizUI.switchMode()">⇄ 모드 전환</span>
-      <span class="qz-done-btn" id="qz-manual-done" style="display:none" onclick="QuizEngine.completeManually()">✅ 학습 완료</span>
-      <span class="qz-abort" onclick="QuizEngine.abort()">✕ 퀴즈 종료</span>
+      <button type="button" class="qz-hint-btn" onclick="QuizUI.showHint()">💡 힌트 보기</button>
+      <button type="button" onclick="QuizUI.switchMode()">⇄ 모드 전환</button>
+      <button type="button" class="qz-done-btn" id="qz-manual-done" style="display:none" onclick="QuizEngine.completeManually()">✅ 학습 완료</button>
+      <button type="button" class="qz-abort" onclick="QuizEngine.abort()">✕ 퀴즈 종료</button>
     </div>
-    <div id="qz-hint-box"></div>
+    <div id="qz-hint-box" aria-live="polite"></div>
   </div>
   <!-- 완료 배너 -->
-  <div id="qz-done-banner"></div>
+  <div id="qz-done-banner" role="status"></div>
   <!-- 퀴즈 선택 오버레이 (전체 화면) -->
-  <div id="qz-overlay">
+  <div id="qz-overlay" role="dialog" aria-modal="true" aria-label="퀴즈 선택">
     <div class="qz-ohd">
       <div>
         <span class="qz-ohd-title">📝 SAP Basis 퀴즈</span>
         <span class="qz-ohd-sub">시나리오를 선택하세요</span>
       </div>
-      <span class="qz-close" onclick="QuizUI.closeList()">✕ 닫기</span>
+      <button type="button" class="qz-close" onclick="QuizUI.closeList()">✕ 닫기</button>
+    </div>
+    <!-- 검색·필터 -->
+    <div class="qz-filter">
+      <input id="qz-search" type="search" placeholder="검색 (제목 · ID · 명령어)" aria-label="퀴즈 검색" autocomplete="off" oninput="QuizUI._renderList()">
+      <select id="qz-diff-sel" aria-label="난이도 필터" onchange="QuizUI._renderList()">
+        <option value="">난이도 전체</option><option value="초급">초급</option><option value="중급">중급</option><option value="고급">고급</option>
+      </select>
+      <label class="qz-chk"><input type="checkbox" id="qz-undone" onchange="QuizUI._renderList()"> 미완료만</label>
+      <span id="qz-count" aria-live="polite"></span>
     </div>
     <div id="qz-cats"></div>
   </div>
@@ -335,14 +362,21 @@ function lsSet(key,val){try{localStorage.setItem(key,val);}catch(e){/* 저장 �
 const FS_MIN=13, FS_MAX=20, FS_STEP=1;
 let termFs=parseInt(lsGet('termFs')||FS_MIN,10);
 if(!(termFs>=FS_MIN&&termFs<=FS_MAX))termFs=FS_MIN; // 손상된 저장값 방어
+// 현재 termFs 를 화면에 반영 (크기 · 표시값 · 한계 도달 시 버튼 비활성 표시)
+function _fsSync(){
+  document.getElementById('tr').style.fontSize=termFs+'px';
+  document.getElementById('fs-val').textContent=termFs+'px';
+  [['fs-dec',termFs<=FS_MIN],['fs-inc',termFs>=FS_MAX]].forEach(([id,off])=>{
+    const el=document.getElementById(id);
+    el.classList.toggle('fs-disabled',off);
+    if(el.setAttribute)el.setAttribute('aria-disabled',String(off));
+  });
+}
 function adjFs(delta){
   const next=Math.min(FS_MAX,Math.max(FS_MIN,termFs+delta*FS_STEP));
   if(next===termFs)return;
   termFs=next;
-  document.getElementById('tr').style.fontSize=termFs+'px';
-  document.getElementById('fs-val').textContent=termFs+'px';
-  document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
-  document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
+  _fsSync();
   lsSet('termFs',termFs);
 }
 // 버전 표시 및 haMode 복원 — 항상 실행
@@ -355,12 +389,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // 페이지 로드 시 저장된 글씨 크기 적용
 (function initFs(){
   if(termFs===FS_MIN)return; // 기본값이면 스타일 변경 불필요
-  document.addEventListener('DOMContentLoaded',()=>{
-    document.getElementById('tr').style.fontSize=termFs+'px';
-    document.getElementById('fs-val').textContent=termFs+'px';
-    document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
-    document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
-  });
+  document.addEventListener('DOMContentLoaded',_fsSync);
 })();
 
 // AP1 서버 상태 (기존 apCwd/apUser 대응)
@@ -986,11 +1015,15 @@ function setHaMode(enable){
   ha.forEach(id=>document.getElementById(id).style.display=enable?'':'none');
   document.getElementById('mode-single').classList.toggle('on',!enable);
   document.getElementById('mode-ha').classList.toggle('on',enable);
+  _aria('mode-single','aria-pressed',!enable);_aria('mode-ha','aria-pressed',enable);
   // 항상 ap1로 리셋 + UI 강제 갱신 (같은 서버여도 모드 변경 반영)
   _saveServer();   // 모드 전환 전 현재 서버의 cwd/user 보존
   activeServer=''; // force switchServer to not skip
   switchServer('ap1');
 }
+
+// 접근성 속성 설정 (테스트용 가짜 DOM 에는 setAttribute 가 없을 수 있어 방어)
+function _aria(id,name,val){const el=document.getElementById(id);if(el&&el.setAttribute)el.setAttribute(name,String(val));}
 
 // UI 탭 강조 업데이트
 function _updateTabUI(server){
@@ -1008,6 +1041,9 @@ function _updateTabUI(server){
     const el=document.getElementById('tab-'+s);
     el.className='stab db-tab'+(server===s?' on':'');
   });
+  // 스크린리더용: 현재 서버 탭 표시
+  _aria('tab-ap','aria-current',server==='ap1');_aria('tab-db','aria-current',server==='db1');
+  ['ap1','ap2','db1','db2'].forEach(s=>_aria('tab-'+s,'aria-current',server===s));
   // 힌트 버튼 전환
   ['hb-ap','hb-ap2','hb-db','hb-db2'].forEach(id=>
     document.getElementById(id).style.display='none');
@@ -3281,6 +3317,9 @@ const QuizEngine={
     ap('═'.repeat(50),'su');
     ap(`✔ 퀴즈 완료: [${this.quiz.id}] ${this.quiz.title}`,'su');
     ap('═'.repeat(50),'su');
+    // 완료 해설 — 퀴즈 고유 해설(explain)이 없으면 카테고리 공통 해설
+    const why=quizExplain(this.quiz);
+    if(why){ap('💡 왜 이렇게 하는가','in');why.split('\n').forEach(l=>ap('  '+l,'in'));}
     setTimeout(()=>{banner.className='';},6000);
   },
 
@@ -3306,6 +3345,14 @@ const QuizEngine={
   },
 };
 
+// 요소에 포커스 (테스트용 가짜 DOM 방어)
+function _focus(id){const el=document.getElementById(id);if(el&&el.focus)el.focus();}
+
+// 퀴즈 완료 해설: 고유 explain → 카테고리 공통 해설(QUIZ_CAT_EXPLAIN, 07-quizzes-data.js)
+function quizExplain(q){
+  return q.explain||(typeof QUIZ_CAT_EXPLAIN!=='undefined'&&QUIZ_CAT_EXPLAIN[q.category])||'';
+}
+
 /* ───────────────────────────────────────────
    QuizUI — 렌더링
 ─────────────────────────────────────────── */
@@ -3314,9 +3361,24 @@ const QuizUI={
     const overlay=document.getElementById('qz-overlay');
     overlay.className='open';
     this._renderList();
+    _focus('qz-search');
   },
   closeList(){
     document.getElementById('qz-overlay').className='';
+    _focus('ci');
+  },
+  isListOpen(){return document.getElementById('qz-overlay').className==='open';},
+
+  // 검색어·난이도·미완료 조건으로 퀴즈 필터 (순수 함수 — 테스트에서 직접 호출)
+  filterQuizzes(list,{text='',diff='',undone=false}={}){
+    const t=text.trim().toLowerCase();
+    return list.filter(q=>{
+      if(diff&&q.difficulty!==diff)return false;
+      if(undone&&QuizStorage.isDone(q.id))return false;
+      if(!t)return true;
+      const hay=[q.id,q.title,q.description,q.category,...(q.steps||[]).map(s=>s.hint||''),(q.freeform&&q.freeform.hint)||''].join('\n').toLowerCase();
+      return t.split(/\s+/).every(w=>hay.includes(w));
+    });
   },
 
   _renderList(){
@@ -3325,15 +3387,28 @@ const QuizUI={
     // 현재 모드에 맞는 퀴즈만 표시 (haOnly는 이중화 모드에서만 노출)
     const visibleQuizzes=QUIZZES.filter(q=>!q.haOnly||haMode);
     const doneCnt=visibleQuizzes.filter(q=>QuizStorage.isDone(q.id)).length;
+    const shown=this.filterQuizzes(visibleQuizzes,{
+      text:document.getElementById('qz-search').value||'',
+      diff:document.getElementById('qz-diff-sel').value||'',
+      undone:!!document.getElementById('qz-undone').checked,
+    });
+    document.getElementById('qz-count').textContent=`${shown.length} / ${visibleQuizzes.length}개 표시`;
     // 진도 헤더
     const prog=document.createElement('div');
     prog.style.cssText='font-size:11px;color:#6e7681;margin-bottom:12px';
-    prog.textContent=`진도: ${doneCnt} / ${visibleQuizzes.length} 완료${haMode?' (이중화 모드)':''}`;
+    prog.textContent=`진도: ${doneCnt} / ${visibleQuizzes.length} 완료${haMode?' (이중화 모드)':' — HA 전용 퀴즈는 이중화 모드에서 표시됩니다'}`;
     cats.appendChild(prog);
+    if(!shown.length){
+      const none=document.createElement('div');
+      none.className='qz-empty';
+      none.textContent='조건에 맞는 퀴즈가 없습니다. 검색어나 필터를 바꿔 보세요.';
+      cats.appendChild(none);
+      return;
+    }
 
     // 카테고리별 그룹
     const groups={};
-    visibleQuizzes.forEach(q=>{
+    shown.forEach(q=>{
       if(!groups[q.category])groups[q.category]=[];
       groups[q.category].push(q);
     });
@@ -3345,10 +3420,12 @@ const QuizUI={
       const row=document.createElement('div');
       row.className='qz-items';
       items.forEach(q=>{
-        const el=document.createElement('div');
+        const el=document.createElement('button');   // 키보드(Tab/Enter)로 선택 가능
+        el.type='button';
         el.className='qz-item'+(QuizStorage.isDone(q.id)?' done':'');
         const diff=q.difficulty==='초급'?'e':q.difficulty==='중급'?'m':'h';
         el.innerHTML=`<span style="font-size:10px;color:#6e7681">[${q.id}]</span> ${q.title} <span class="qz-diff ${diff}">${q.difficulty}</span>`;
+        el.title=q.description||'';
         el.onclick=()=>this._selectQuiz(q.id);
         row.appendChild(el);
       });
@@ -4265,6 +4342,28 @@ const QUIZZES=[
 ];
 
 /* ───────────────────────────────────────────
+   카테고리 공통 완료 해설 — 퀴즈에 고유 explain 이 없을 때 표시 (QuizEngine._complete → quizExplain)
+─────────────────────────────────────────── */
+const QUIZ_CAT_EXPLAIN={
+  'A. SAP 기동/정지':'기동은 DB → (A)SCS → 애플리케이션 서버, 정지는 그 반대 순서입니다. Work Process 는 기동할 때 DB 에 접속하므로 DB 가 먼저 떠 있어야 합니다.\nstartsap/stopsap 은 deprecated 이고 sapcontrol(sapstartsrv 웹서비스 호출)이 표준입니다.',
+  'B. 프로세스 모니터링':'GetProcessList 는 인스턴스를 구성하는 프로세스 단위 상태, ABAPGetWPTable/dpmon 은 Work Process 단위 상태를 봅니다.\nOS 의 ps 에는 disp+work 가 dw.sap<SID>_<인스턴스> 라는 이름으로 보인다는 점을 기억하세요.',
+  'C. 파일/로그 분석':'장애 분석은 work 디렉터리의 dev_* 트레이스(dev_disp·dev_w<n>·dev_ms)와 /var/log/messages 에서 시작합니다.\n파일 전체를 열기보다 grep·tail 로 시각과 키워드(ERROR, 신호 번호)를 좁혀 가는 습관이 중요합니다.',
+  'D. 프로파일 파라미터':'파라미터 값은 DEFAULT.PFL(시스템 공통) → 인스턴스 프로파일 순으로 덮어씁니다. 파일에 적힌 값과 실행 중인 값이 다를 수 있으므로\nsappfpar(파일 기준)와 sapcontrol ParameterValue(실행 중 값)를 구분해서 확인합니다.',
+  'E. 네트워크/포트':'SAP 포트는 인스턴스 번호로 정해집니다 — 디스패처 32<NR>, 게이트웨이 33<NR>, 메시지 서버 36<NR>, sapstartsrv 5<NR>13, HANA SQL 3<NR>13/15.\n"접속이 안 된다"는 신고는 이름 해석(nslookup) → 도달성(ping) → 포트(telnet/netstat) 순으로 좁힙니다.',
+  'F. HANA DB 관리':'HANA 상태는 OS 에서 HDB info / sapcontrol 로, 내부 상태는 hdbsql 로 M_* 모니터링 뷰를 조회해 확인합니다.\nMDC(테넌트) 구조에서는 SYSTEMDB 와 테넌트 DB 가 별도 서비스·포트를 가진다는 점에 유의하세요.',
+  'G. HANA 백업':'백업은 "성공했다"가 아니라 "복구할 수 있다"가 기준입니다. M_BACKUP_CATALOG 로 최근 성공 백업과 로그 백업 연속성을 확인하고,\nhdbbackupdiag/hdbbackupcheck 로 카탈로그와 파일 무결성을 점검합니다.',
+  'H. 디스크/스토리지':'df 는 파일시스템 단위, du 는 디렉터리 단위 사용량입니다. /usr/sap·/sapmnt·/hana/data·/hana/log 가 가득 차면 인스턴스가 멈추므로\n임계치(보통 80~90%) 이전에 원인 디렉터리를 du 로 찾아 정리합니다.',
+  'I. 메모리/성능':'free 의 available 과 swap 사용량, vmstat 의 si/so(스왑 인/아웃), top 의 상위 프로세스를 함께 봅니다.\nHANA 서버는 메모리 대부분을 쓰는 것이 정상이므로 "used 가 높다"만으로 장애로 판단하지 않습니다.',
+  'J. 긴급대응 - 디스크풀':'디스크 풀은 원인 파일시스템 확인(df) → 큰 디렉터리 추적(du) → 지워도 되는 대상 판단(오래된 트레이스·코어·백업) 순서로 대응합니다.\n운영 중인 데이터/로그 볼륨 파일을 OS 에서 직접 지우면 안 됩니다.',
+  'K. 긴급대응 - 메모리':'메모리 부족은 어떤 프로세스가 쓰는지(top) → 스왑이 실제로 도는지(vmstat si/so) → SAP/HANA 내부 한도 설정 순으로 봅니다.\n스왑이 지속적으로 발생하면 응답 시간이 급격히 나빠집니다.',
+  'L. 보안/감사':'보안 감사 로그와 OS 사용자·권한은 "누가, 언제, 무엇을" 했는지 추적하는 근거입니다. <sid>adm 과 sapsys 그룹, 프로파일·키 파일의 권한을 주기적으로 점검합니다.',
+  'M. 서비스 관리':'systemd 는 sapstartsrv(SAP Start Service)와 SAP Host Agent 같은 "서비스"를 관리하고, SAP 인스턴스 자체의 기동/정지는 sapcontrol 로 합니다.\n두 계층을 구분하면 "서비스는 active 인데 인스턴스는 내려가 있다" 같은 상황을 이해할 수 있습니다.',
+  'N. 환경 설정':'<sid>adm 의 환경변수(SAPSYSTEMNAME, DIR_*, PATH)는 로그인 스크립트가 설정합니다. su 뒤에 - 를 붙여야 로그인 셸로 전환되어 이 환경이 적용됩니다.',
+  'O. 시스템 정보':'커널 릴리스·패치 레벨(disp+work -version), OS 버전(uname), 호스트 정보는 SAP 지원 요청이나 Note 적용 가능 여부 판단에 가장 먼저 필요한 정보입니다.',
+  'P. 종합 시나리오':'실무 점검은 한 명령으로 끝나지 않습니다. 인스턴스 상태 → 프로세스 → 로그 → OS 자원 → DB 순으로 범위를 넓혀 가며, 정상일 때의 모습을 알고 있어야 이상을 알아볼 수 있습니다.',
+  'Q. HA 이중화':'HANA System Replication 에서 Secondary 는 로그를 받아 재생만 하며(읽기 허용 구성이 아니면) SQL 접속을 받지 않습니다.\n장애 시 Secondary 에서 테이크오버하고, 복구된 옛 Primary 는 sr_register 로 Secondary 로 다시 등록합니다.',
+};
+/* ───────────────────────────────────────────
    명령행 파싱 — 토크나이저 / 파이프 / 리다이렉션
 ─────────────────────────────────────────── */
 
@@ -4898,6 +4997,14 @@ document.getElementById('ci').addEventListener('keydown',e=>{
   }
   else if(e.key===' '&&pagerActive){e.preventDefault();pagerNext();}
   else if(e.key==='q'&&pagerActive){e.preventDefault();pagerQuit();}
+});
+
+// Esc: 퀴즈 목록 닫기 / 마우스로 힌트 버튼을 누른 뒤에는 입력창으로 포커스 복귀 (키보드 조작 시에는 버튼에 포커스 유지)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&typeof QuizUI!=='undefined'&&QuizUI.isListOpen())QuizUI.closeList();
+});
+document.addEventListener('click',e=>{
+  if(e.detail>0&&e.target&&e.target.closest&&e.target.closest('.hb button'))_focus('ci');
 });
 
 /* ───────────────────────────────────────────

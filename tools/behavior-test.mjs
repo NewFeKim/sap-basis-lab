@@ -487,6 +487,27 @@ test('FILE_META 경로가 실제 FS 에 존재', () => {
   });
   ok(!missing.length, missing.join('\n'));
 });
+test('퀴즈 목록 필터(검색·난이도·미완료)와 완료 해설', () => {
+  const s = createSim();
+  const QuizUI = s.api.get('QuizUI'), Q = s.api.QUIZZES;
+  eq(QuizUI.filterQuizzes(Q, {}).length, Q.length);
+  ok(QuizUI.filterQuizzes(Q, { diff: '고급' }).every((q) => q.difficulty === '고급'));
+  ok(QuizUI.filterQuizzes(Q, { text: 'hdbnsutil' }).length >= 3, '힌트의 명령어로도 검색된다');
+  eq(QuizUI.filterQuizzes(Q, { text: 'zzz-no-such' }).length, 0);
+  s.api.QuizStorage.markDone('Q001');
+  ok(!QuizUI.filterQuizzes(Q, { undone: true }).some((q) => q.id === 'Q001'));
+  const noExplain = Q.filter((q) => !s.api.get('quizExplain')(q));
+  ok(!noExplain.length, `완료 해설이 없는 퀴즈: ${noExplain.map((q) => q.id).join(', ')}`);
+  // 완료 시 해설이 출력된다
+  s.api.QuizEngine.start('Q011', 'step');
+  ok(has(s.run('HDB info'), /왜 이렇게 하는가/));
+});
+test('index.html: 클릭 요소는 모두 <button> (키보드 포커스 가능)', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const bad = [...html.matchAll(/<(span|div)\b[^>]*\bonclick=/g)].map((m) => m[0]);
+  ok(!bad.length, `onclick 이 달린 span/div: ${bad.slice(0, 3).join(' ')}`);
+  ok((html.match(/<button type="button"/g) || []).length > 80);
+});
 test('CMDS 에 같은 명령어가 두 번 정의돼 있지 않다 (뒤 정의가 앞을 조용히 덮어씀)', () => {
   const src = fs.readFileSync(path.join(jsDir, '05-commands.js'), 'utf8');
   const keys = [...src.matchAll(/^  (?:'([^']+)'|([A-Za-z_$][\w$]*))\s*\(/gm)].map((m) => m[1] || m[2]);
@@ -501,7 +522,7 @@ test('힌트 버튼(index.html)의 모든 명령이 오류 없이 실행된다',
     const block = (html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</div>`)) || [])[1] || '';
     // 브라우저와 같은 순서로 해석: ① HTML 속성값은 첫 번째 " 에서 끝난다 ② 엔티티 디코드 ③ JS 로 평가
     //  (예전의 onclick="rc('… \"*.log\"')" 는 ①에서 잘려 SyntaxError 가 나던 버그 — &quot; 를 써야 한다)
-    const attrs = [...block.matchAll(/<span\b[^>]*?\bonclick="([^"]*)"/g)].map((m) => m[1]);
+    const attrs = [...block.matchAll(/<button\b[^>]*?\bonclick="([^"]*)"/g)].map((m) => m[1]);
     ok(attrs.length > 5, `${id}: 버튼 추출 실패`);
     const cmds = [];
     for (const raw of attrs) {

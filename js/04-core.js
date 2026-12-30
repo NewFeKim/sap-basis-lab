@@ -136,11 +136,15 @@ function setHaMode(enable){
   ha.forEach(id=>document.getElementById(id).style.display=enable?'':'none');
   document.getElementById('mode-single').classList.toggle('on',!enable);
   document.getElementById('mode-ha').classList.toggle('on',enable);
+  _aria('mode-single','aria-pressed',!enable);_aria('mode-ha','aria-pressed',enable);
   // 항상 ap1로 리셋 + UI 강제 갱신 (같은 서버여도 모드 변경 반영)
   _saveServer();   // 모드 전환 전 현재 서버의 cwd/user 보존
   activeServer=''; // force switchServer to not skip
   switchServer('ap1');
 }
+
+// 접근성 속성 설정 (테스트용 가짜 DOM 에는 setAttribute 가 없을 수 있어 방어)
+function _aria(id,name,val){const el=document.getElementById(id);if(el&&el.setAttribute)el.setAttribute(name,String(val));}
 
 // UI 탭 강조 업데이트
 function _updateTabUI(server){
@@ -158,6 +162,9 @@ function _updateTabUI(server){
     const el=document.getElementById('tab-'+s);
     el.className='stab db-tab'+(server===s?' on':'');
   });
+  // 스크린리더용: 현재 서버 탭 표시
+  _aria('tab-ap','aria-current',server==='ap1');_aria('tab-db','aria-current',server==='db1');
+  ['ap1','ap2','db1','db2'].forEach(s=>_aria('tab-'+s,'aria-current',server===s));
   // 힌트 버튼 전환
   ['hb-ap','hb-ap2','hb-db','hb-db2'].forEach(id=>
     document.getElementById(id).style.display='none');

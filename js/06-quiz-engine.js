@@ -181,6 +181,9 @@ const QuizEngine={
     ap('═'.repeat(50),'su');
     ap(`✔ 퀴즈 완료: [${this.quiz.id}] ${this.quiz.title}`,'su');
     ap('═'.repeat(50),'su');
+    // 완료 해설 — 퀴즈 고유 해설(explain)이 없으면 카테고리 공통 해설
+    const why=quizExplain(this.quiz);
+    if(why){ap('💡 왜 이렇게 하는가','in');why.split('\n').forEach(l=>ap('  '+l,'in'));}
     setTimeout(()=>{banner.className='';},6000);
   },
 
@@ -206,6 +209,14 @@ const QuizEngine={
   },
 };
 
+// 요소에 포커스 (테스트용 가짜 DOM 방어)
+function _focus(id){const el=document.getElementById(id);if(el&&el.focus)el.focus();}
+
+// 퀴즈 완료 해설: 고유 explain → 카테고리 공통 해설(QUIZ_CAT_EXPLAIN, 07-quizzes-data.js)
+function quizExplain(q){
+  return q.explain||(typeof QUIZ_CAT_EXPLAIN!=='undefined'&&QUIZ_CAT_EXPLAIN[q.category])||'';
+}
+
 /* ───────────────────────────────────────────
    QuizUI — 렌더링
 ─────────────────────────────────────────── */
@@ -214,9 +225,24 @@ const QuizUI={
     const overlay=document.getElementById('qz-overlay');
     overlay.className='open';
     this._renderList();
+    _focus('qz-search');
   },
   closeList(){
     document.getElementById('qz-overlay').className='';
+    _focus('ci');
+  },
+  isListOpen(){return document.getElementById('qz-overlay').className==='open';},
+
+  // 검색어·난이도·미완료 조건으로 퀴즈 필터 (순수 함수 — 테스트에서 직접 호출)
+  filterQuizzes(list,{text='',diff='',undone=false}={}){
+    const t=text.trim().toLowerCase();
+    return list.filter(q=>{
+      if(diff&&q.difficulty!==diff)return false;
+      if(undone&&QuizStorage.isDone(q.id))return false;
+      if(!t)return true;
+      const hay=[q.id,q.title,q.description,q.category,...(q.steps||[]).map(s=>s.hint||''),(q.freeform&&q.freeform.hint)||''].join('\n').toLowerCase();
+      return t.split(/\s+/).every(w=>hay.includes(w));
+    });
   },
 
   _renderList(){
@@ -225,15 +251,28 @@ const QuizUI={
     // 현재 모드에 맞는 퀴즈만 표시 (haOnly는 이중화 모드에서만 노출)
     const visibleQuizzes=QUIZZES.filter(q=>!q.haOnly||haMode);
     const doneCnt=visibleQuizzes.filter(q=>QuizStorage.isDone(q.id)).length;
+    const shown=this.filterQuizzes(visibleQuizzes,{
+      text:document.getElementById('qz-search').value||'',
+      diff:document.getElementById('qz-diff-sel').value||'',
+      undone:!!document.getElementById('qz-undone').checked,
+    });
+    document.getElementById('qz-count').textContent=`${shown.length} / ${visibleQuizzes.length}개 표시`;
     // 진도 헤더
     const prog=document.createElement('div');
     prog.style.cssText='font-size:11px;color:#6e7681;margin-bottom:12px';
-    prog.textContent=`진도: ${doneCnt} / ${visibleQuizzes.length} 완료${haMode?' (이중화 모드)':''}`;
+    prog.textContent=`진도: ${doneCnt} / ${visibleQuizzes.length} 완료${haMode?' (이중화 모드)':' — HA 전용 퀴즈는 이중화 모드에서 표시됩니다'}`;
     cats.appendChild(prog);
+    if(!shown.length){
+      const none=document.createElement('div');
+      none.className='qz-empty';
+      none.textContent='조건에 맞는 퀴즈가 없습니다. 검색어나 필터를 바꿔 보세요.';
+      cats.appendChild(none);
+      return;
+    }
 
     // 카테고리별 그룹
     const groups={};
-    visibleQuizzes.forEach(q=>{
+    shown.forEach(q=>{
       if(!groups[q.category])groups[q.category]=[];
       groups[q.category].push(q);
     });
@@ -245,10 +284,12 @@ const QuizUI={
       const row=document.createElement('div');
       row.className='qz-items';
       items.forEach(q=>{
-        const el=document.createElement('div');
+        const el=document.createElement('button');   // 키보드(Tab/Enter)로 선택 가능
+        el.type='button';
         el.className='qz-item'+(QuizStorage.isDone(q.id)?' done':'');
         const diff=q.difficulty==='초급'?'e':q.difficulty==='중급'?'m':'h';
         el.innerHTML=`<span style="font-size:10px;color:#6e7681">[${q.id}]</span> ${q.title} <span class="qz-diff ${diff}">${q.difficulty}</span>`;
+        el.title=q.description||'';
         el.onclick=()=>this._selectQuiz(q.id);
         row.appendChild(el);
       });

@@ -16,124 +16,124 @@
     <div class="dot dr"></div><div class="dot dy"></div><div class="dot dg"></div>
     <span class="tt" id="tt-title">SAP Basis Training Terminal — AP Server (SLES 15 SP4) — SID: S4H</span>
     <div class="fs-ctrl">
-      <span class="fs-btn fs-disabled" id="fs-dec" onclick="adjFs(-1)" title="글씨 작게">A−</span>
+      <button type="button" class="fs-btn fs-disabled" id="fs-dec" onclick="adjFs(-1)" title="글씨 작게" aria-label="글씨 작게">A−</button>
       <span id="fs-val">13px</span>
-      <span class="fs-btn" id="fs-inc" onclick="adjFs(1)" title="글씨 크게">A+</span>
+      <button type="button" class="fs-btn" id="fs-inc" onclick="adjFs(1)" title="글씨 크게" aria-label="글씨 크게">A+</button>
     </div>
-    <span class="qz-btn" onclick="QuizUI.openList()">📝 퀴즈</span>
+    <button type="button" class="qz-btn" onclick="QuizUI.openList()">📝 퀴즈</button>
   </div>
   <div class="stabs">
     <!-- 모드 토글 -->
     <div class="mode-wrap">
-      <span class="mode-btn on" id="mode-single" onclick="setHaMode(false)">단일</span>
-      <span class="mode-btn"    id="mode-ha"     onclick="setHaMode(true)">이중화</span>
+      <button type="button" class="mode-btn on" id="mode-single" aria-pressed="true" onclick="setHaMode(false)">단일</button>
+      <button type="button" class="mode-btn" id="mode-ha" aria-pressed="false" onclick="setHaMode(true)">이중화</button>
     </div>
     <!-- 단일 모드 탭 (기본 표시) -->
-    <div class="stab on"    id="tab-ap"  onclick="switchServer('ap1')">AP Server (s4happ01)</div>
-    <div class="stab db-tab" id="tab-db" onclick="switchServer('db1')">DB Server (s4hdb01)</div>
+    <button type="button" class="stab on"    id="tab-ap"  onclick="switchServer('ap1')">AP Server (s4happ01)</button>
+    <button type="button" class="stab db-tab" id="tab-db" onclick="switchServer('db1')">DB Server (s4hdb01)</button>
     <!-- 이중화 모드 탭 (hidden) -->
-    <div class="stab"       id="tab-ap1" style="display:none" onclick="switchServer('ap1')">AP1 s4happ01</div>
-    <div class="stab"       id="tab-ap2" style="display:none" onclick="switchServer('ap2')">AP2 s4happ02</div>
-    <div class="stab db-tab" id="tab-db1" style="display:none" onclick="switchServer('db1')">DB1 s4hdb01</div>
-    <div class="stab db-tab" id="tab-db2" style="display:none" onclick="switchServer('db2')">DB2 s4hdb02</div>
+    <button type="button" class="stab"       id="tab-ap1" style="display:none" onclick="switchServer('ap1')">AP1 s4happ01</button>
+    <button type="button" class="stab"       id="tab-ap2" style="display:none" onclick="switchServer('ap2')">AP2 s4happ02</button>
+    <button type="button" class="stab db-tab" id="tab-db1" style="display:none" onclick="switchServer('db1')">DB1 s4hdb01</button>
+    <button type="button" class="stab db-tab" id="tab-db2" style="display:none" onclick="switchServer('db2')">DB2 s4hdb02</button>
   </div>
-  <div class="out" id="output"></div>
+  <div class="out" id="output" role="log" aria-live="polite" aria-label="터미널 출력"></div>
   <div class="pg" id="pager">
     <span id="pg-info"></span>
-    <span style="color:#58a6ff;cursor:pointer" onclick="pagerNext()">Space: 다음 페이지</span>
-    <span style="color:#8b949e;cursor:pointer" onclick="pagerQuit()">q: 종료</span>
+    <button type="button" style="color:#58a6ff;cursor:pointer" onclick="pagerNext()">Space: 다음 페이지</button>
+    <button type="button" style="color:#8b949e;cursor:pointer" onclick="pagerQuit()">q: 종료</button>
   </div>
   <div class="ir">
     <span class="pl" id="pl">s4hadm@s4happ01:/usr/sap/S4H&gt;</span>
-    <input id="ci" type="text" autocomplete="off" spellcheck="false" autofocus placeholder="명령어 입력 (help 로 목록 확인)..." />
+    <input id="ci" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus aria-label="명령어 입력" placeholder="명령어 입력 (help 로 목록 확인)..." />
   </div>
   <!-- AP 서버 힌트 버튼 -->
-  <div class="hb" id="hb-ap">
-    <span onclick="rc('startsap')">startsap</span>
-    <span onclick="rc('stopsap')">stopsap</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 00 -function ABAPGetWPTable')">ABAPGetWPTable</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetQueueStatistic')">GetQueueStatistic</span>
-    <span onclick="rc('sapcontrol -nr 00 -function ABAPReadSyslog')">ABAPReadSyslog</span>
-    <span onclick="rc('dpmon')">dpmon</span>
-    <span onclick="rc('ps aux | grep dw')">ps|grep dw</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/D00/work/dev_w0')">tail -f dev_w0</span>
-    <span onclick="rc('grep ERROR /usr/sap/S4H/D00/work/dev_w0')">grep ERROR</span>
-    <span onclick="rc('find /usr/sap/S4H -name &quot;*.log&quot;')">find *.log</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('free -m')">free -m</span>
-    <span onclick="rc('netstat -tlnp')">netstat</span>
-    <span onclick="rc('vi /usr/sap/S4H/SYS/profile/DEFAULT.PFL')">vi profile</span>
-    <span onclick="rc('R3trans -d')">R3trans -d</span>
-    <span onclick="rc('env | grep SAP')">env|grep SAP</span>
-    <span onclick="rc('disp+work -version')">disp+work -ver</span>
-    <span onclick="rc('iostat -x')">iostat -x</span>
-    <span onclick="rc('tp showbuffer S4H')">tp showbuffer</span>
-    <span onclick="rc('nslookup s4hdb01')">nslookup</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('dmesg')">dmesg</span>
-    <span onclick="rc('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01')">sappfpar check</span>
-    <span onclick="rc('sapcontrol -nr 00 -function RestartService')">RestartService</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-ap" role="group" aria-label="AP 서버 명령 바로가기">
+    <button type="button" onclick="rc('startsap')">startsap</button>
+    <button type="button" onclick="rc('stopsap')">stopsap</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function ABAPGetWPTable')">ABAPGetWPTable</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetQueueStatistic')">GetQueueStatistic</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function ABAPReadSyslog')">ABAPReadSyslog</button>
+    <button type="button" onclick="rc('dpmon')">dpmon</button>
+    <button type="button" onclick="rc('ps aux | grep dw')">ps|grep dw</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/D00/work/dev_w0')">tail -f dev_w0</button>
+    <button type="button" onclick="rc('grep ERROR /usr/sap/S4H/D00/work/dev_w0')">grep ERROR</button>
+    <button type="button" onclick="rc('find /usr/sap/S4H -name &quot;*.log&quot;')">find *.log</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('free -m')">free -m</button>
+    <button type="button" onclick="rc('netstat -tlnp')">netstat</button>
+    <button type="button" onclick="rc('vi /usr/sap/S4H/SYS/profile/DEFAULT.PFL')">vi profile</button>
+    <button type="button" onclick="rc('R3trans -d')">R3trans -d</button>
+    <button type="button" onclick="rc('env | grep SAP')">env|grep SAP</button>
+    <button type="button" onclick="rc('disp+work -version')">disp+work -ver</button>
+    <button type="button" onclick="rc('iostat -x')">iostat -x</button>
+    <button type="button" onclick="rc('tp showbuffer S4H')">tp showbuffer</button>
+    <button type="button" onclick="rc('nslookup s4hdb01')">nslookup</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('dmesg')">dmesg</button>
+    <button type="button" onclick="rc('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01')">sappfpar check</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function RestartService')">RestartService</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- DB 서버 힌트 버튼 -->
-  <div class="hb" id="hb-db" style="display:none">
-    <span onclick="rc('HDB info')">HDB info</span>
-    <span onclick="rc('HDB start')">HDB start</span>
-    <span onclick="rc('HDB stop')">HDB stop</span>
-    <span onclick="rc('HDB version')">HDB version</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICES&quot;')">M_SERVICES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DATABASES&quot;')">M_DATABASES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DISK_USAGE&quot;')">M_DISK_USAGE</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_BACKUP_CATALOG&quot;')">M_BACKUP_CATALOG</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_CONNECTIONS&quot;')">M_CONNECTIONS</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SYSTEM_OVERVIEW&quot;')">M_SYSTEM_OVERVIEW</span>
-    <span onclick="rc('hdbuserstore list')">hdbuserstore list</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_VOLUME_SIZES&quot;')">M_VOLUME_SIZES</span>
-    <span onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_LICENSE&quot;')">M_LICENSE</span>
-    <span onclick="rc('hdbcons &quot;replication info&quot;')">hdbcons</span>
-    <span onclick="rc('hdbbackupdiag --check')">hdbbackupdiag</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</span>
-    <span onclick="rc('sapcontrol -nr 00 -function Stop')">sc Stop</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('hdbnsutil -sr_state')">sr_state</span>
-    <span onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</span>
-    <span onclick="rc('iostat -x')">iostat -x</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('env | grep HDB')">env|grep HDB</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-db" style="display:none" role="group" aria-label="DB 서버 명령 바로가기">
+    <button type="button" onclick="rc('HDB info')">HDB info</button>
+    <button type="button" onclick="rc('HDB start')">HDB start</button>
+    <button type="button" onclick="rc('HDB stop')">HDB stop</button>
+    <button type="button" onclick="rc('HDB version')">HDB version</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICES&quot;')">M_SERVICES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DATABASES&quot;')">M_DATABASES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_DISK_USAGE&quot;')">M_DISK_USAGE</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_BACKUP_CATALOG&quot;')">M_BACKUP_CATALOG</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_CONNECTIONS&quot;')">M_CONNECTIONS</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SYSTEM_OVERVIEW&quot;')">M_SYSTEM_OVERVIEW</button>
+    <button type="button" onclick="rc('hdbuserstore list')">hdbuserstore list</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_VOLUME_SIZES&quot;')">M_VOLUME_SIZES</button>
+    <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_LICENSE&quot;')">M_LICENSE</button>
+    <button type="button" onclick="rc('hdbcons &quot;replication info&quot;')">hdbcons</button>
+    <button type="button" onclick="rc('hdbbackupdiag --check')">hdbbackupdiag</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function Stop')">sc Stop</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_state')">sr_state</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</button>
+    <button type="button" onclick="rc('iostat -x')">iostat -x</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('env | grep HDB')">env|grep HDB</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- AP2 힌트 버튼 (이중화 모드 전용) -->
-  <div class="hb" id="hb-ap2" style="display:none">
-    <span onclick="rc('startsap')">startsap</span>
-    <span onclick="rc('stopsap')">stopsap</span>
-    <span onclick="rc('sapcontrol -nr 01 -function GetProcessList')">GetProcessList</span>
-    <span onclick="rc('sapcontrol -nr 01 -function ABAPGetWPTable')">ABAPGetWPTable</span>
-    <span onclick="rc('dpmon')">dpmon</span>
-    <span onclick="rc('ps aux | grep dw')">ps|grep dw</span>
-    <span onclick="rc('tail -f /usr/sap/S4H/D01/work/dev_w0')">tail -f dev_w0</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('free -m')">free -m</span>
-    <span onclick="rc('netstat -tlnp')">netstat</span>
-    <span onclick="rc('disp+work -version')">disp+work -ver</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-ap2" style="display:none" role="group" aria-label="AP2 서버 명령 바로가기">
+    <button type="button" onclick="rc('startsap')">startsap</button>
+    <button type="button" onclick="rc('stopsap')">stopsap</button>
+    <button type="button" onclick="rc('sapcontrol -nr 01 -function GetProcessList')">GetProcessList</button>
+    <button type="button" onclick="rc('sapcontrol -nr 01 -function ABAPGetWPTable')">ABAPGetWPTable</button>
+    <button type="button" onclick="rc('dpmon')">dpmon</button>
+    <button type="button" onclick="rc('ps aux | grep dw')">ps|grep dw</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/D01/work/dev_w0')">tail -f dev_w0</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('free -m')">free -m</button>
+    <button type="button" onclick="rc('netstat -tlnp')">netstat</button>
+    <button type="button" onclick="rc('disp+work -version')">disp+work -ver</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- DB2 힌트 버튼 (이중화 모드 전용) -->
-  <div class="hb" id="hb-db2" style="display:none">
-    <span onclick="rc('HDB info')">HDB info</span>
-    <span onclick="rc('HDB start')">HDB start</span>
-    <span onclick="rc('HDB stop')">HDB stop</span>
-    <span onclick="rc('HDB version')">HDB version</span>
-    <span onclick="rc('hdbnsutil -sr_state')">sr_state</span>
-    <span onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</span>
-    <span onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</span>
-    <span onclick="rc('df -h')">df -h</span>
-    <span onclick="rc('id')">id</span>
-    <span onclick="rc('env | grep HDB')">env|grep HDB</span>
-    <span onclick="rc('help')">help</span>
+  <div class="hb" id="hb-db2" style="display:none" role="group" aria-label="DB2 서버 명령 바로가기">
+    <button type="button" onclick="rc('HDB info')">HDB info</button>
+    <button type="button" onclick="rc('HDB start')">HDB start</button>
+    <button type="button" onclick="rc('HDB stop')">HDB stop</button>
+    <button type="button" onclick="rc('HDB version')">HDB version</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_state')">sr_state</button>
+    <button type="button" onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</button>
+    <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</button>
+    <button type="button" onclick="rc('df -h')">df -h</button>
+    <button type="button" onclick="rc('id')">id</button>
+    <button type="button" onclick="rc('env | grep HDB')">env|grep HDB</button>
+    <button type="button" onclick="rc('help')">help</button>
   </div>
   <!-- 활성 퀴즈 패널 (힌트바 아래, 입력줄 위) -->
   <div id="qz-active">
@@ -144,23 +144,32 @@
     </div>
     <div id="qz-instr"></div>
     <div class="qz-ctrl">
-      <span class="qz-hint-btn" onclick="QuizUI.showHint()">💡 힌트 보기</span>
-      <span onclick="QuizUI.switchMode()">⇄ 모드 전환</span>
-      <span class="qz-done-btn" id="qz-manual-done" style="display:none" onclick="QuizEngine.completeManually()">✅ 학습 완료</span>
-      <span class="qz-abort" onclick="QuizEngine.abort()">✕ 퀴즈 종료</span>
+      <button type="button" class="qz-hint-btn" onclick="QuizUI.showHint()">💡 힌트 보기</button>
+      <button type="button" onclick="QuizUI.switchMode()">⇄ 모드 전환</button>
+      <button type="button" class="qz-done-btn" id="qz-manual-done" style="display:none" onclick="QuizEngine.completeManually()">✅ 학습 완료</button>
+      <button type="button" class="qz-abort" onclick="QuizEngine.abort()">✕ 퀴즈 종료</button>
     </div>
-    <div id="qz-hint-box"></div>
+    <div id="qz-hint-box" aria-live="polite"></div>
   </div>
   <!-- 완료 배너 -->
-  <div id="qz-done-banner"></div>
+  <div id="qz-done-banner" role="status"></div>
   <!-- 퀴즈 선택 오버레이 (전체 화면) -->
-  <div id="qz-overlay">
+  <div id="qz-overlay" role="dialog" aria-modal="true" aria-label="퀴즈 선택">
     <div class="qz-ohd">
       <div>
         <span class="qz-ohd-title">📝 SAP Basis 퀴즈</span>
         <span class="qz-ohd-sub">시나리오를 선택하세요</span>
       </div>
-      <span class="qz-close" onclick="QuizUI.closeList()">✕ 닫기</span>
+      <button type="button" class="qz-close" onclick="QuizUI.closeList()">✕ 닫기</button>
+    </div>
+    <!-- 검색·필터 -->
+    <div class="qz-filter">
+      <input id="qz-search" type="search" placeholder="검색 (제목 · ID · 명령어)" aria-label="퀴즈 검색" autocomplete="off" oninput="QuizUI._renderList()">
+      <select id="qz-diff-sel" aria-label="난이도 필터" onchange="QuizUI._renderList()">
+        <option value="">난이도 전체</option><option value="초급">초급</option><option value="중급">중급</option><option value="고급">고급</option>
+      </select>
+      <label class="qz-chk"><input type="checkbox" id="qz-undone" onchange="QuizUI._renderList()"> 미완료만</label>
+      <span id="qz-count" aria-live="polite"></span>
     </div>
     <div id="qz-cats"></div>
   </div>

@@ -17,14 +17,21 @@ function lsSet(key,val){try{localStorage.setItem(key,val);}catch(e){/* 저장 �
 const FS_MIN=13, FS_MAX=20, FS_STEP=1;
 let termFs=parseInt(lsGet('termFs')||FS_MIN,10);
 if(!(termFs>=FS_MIN&&termFs<=FS_MAX))termFs=FS_MIN; // 손상된 저장값 방어
+// 현재 termFs 를 화면에 반영 (크기 · 표시값 · 한계 도달 시 버튼 비활성 표시)
+function _fsSync(){
+  document.getElementById('tr').style.fontSize=termFs+'px';
+  document.getElementById('fs-val').textContent=termFs+'px';
+  [['fs-dec',termFs<=FS_MIN],['fs-inc',termFs>=FS_MAX]].forEach(([id,off])=>{
+    const el=document.getElementById(id);
+    el.classList.toggle('fs-disabled',off);
+    if(el.setAttribute)el.setAttribute('aria-disabled',String(off));
+  });
+}
 function adjFs(delta){
   const next=Math.min(FS_MAX,Math.max(FS_MIN,termFs+delta*FS_STEP));
   if(next===termFs)return;
   termFs=next;
-  document.getElementById('tr').style.fontSize=termFs+'px';
-  document.getElementById('fs-val').textContent=termFs+'px';
-  document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
-  document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
+  _fsSync();
   lsSet('termFs',termFs);
 }
 // 버전 표시 및 haMode 복원 — 항상 실행
@@ -37,12 +44,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // 페이지 로드 시 저장된 글씨 크기 적용
 (function initFs(){
   if(termFs===FS_MIN)return; // 기본값이면 스타일 변경 불필요
-  document.addEventListener('DOMContentLoaded',()=>{
-    document.getElementById('tr').style.fontSize=termFs+'px';
-    document.getElementById('fs-val').textContent=termFs+'px';
-    document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
-    document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
-  });
+  document.addEventListener('DOMContentLoaded',_fsSync);
 })();
 
 // AP1 서버 상태 (기존 apCwd/apUser 대응)
