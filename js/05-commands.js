@@ -69,6 +69,11 @@ const CMDS={
         '    hdbnsutil -sr_takeover            (Secondary 에서)',
         '    hdbnsutil -sr_register --remoteHost=… --remoteInstance=00 --replicationMode=sync --operationMode=logreplay --name=…',
         '',
+        '  [OS 점검 / 이동 별칭]',
+        '    mount    lsblk    ip a    ulimit -a    sysctl vm.max_map_count    ipcs -m',
+        '    /usr/sap/hostctrl/exe/saphostctrl -function ListDatabases',
+        '    cdtrace  cdhdb  cdexe  cdcoc  cdpy   (s4hadm 의 이동 별칭)',
+        '',
         '  [환경/기타]',
         '    env | grep HDB    hostname    date    whoami    history',
         '    echo $DIR_INSTANCE    su - s4hadm    su - root    exit    clear',
@@ -136,11 +141,18 @@ const CMDS={
         '',
         '  [서비스 관리]',
         '    systemctl status SAPS4H_00        systemctl list-units',
+        '    /usr/sap/hostctrl/exe/saphostexec -status        (SAP Host Agent)',
+        '    /usr/sap/hostctrl/exe/saphostctrl -function ListInstances',
         '    sapcontrol -nr 00 -function StartService S4H   (sapstartsrv 재시작)',
         '    sapcontrol -nr 01 -function GetProcessList     (AP1: ASCS01 — 메시지 서버·엔큐 서버)',
         '',
         '  [장애 주입 — 시뮬레이터 전용]',
         '    fault list      fault on <이름>      fault off all',
+        '',
+        '  [OS 점검]',
+        '    mount | grep nfs    lsblk    ip a    ip r    ulimit -a    sysctl kernel.sem',
+        '    ipcs -m    cleanipc 00 show    crontab -l    rpm -qa | grep sap    which <명령>',
+        '    cdexe  cdpro  cdglo  cdD   (s4hadm 의 이동 별칭)',
         '',
         '  [환경/기타]',
         '    env | grep SAP    echo $SAPSYSTEMNAME    hostname    date    whoami    uname -a',
@@ -345,42 +357,23 @@ const CMDS={
     if(!active)ap(`(${activeTab==='db'?'HANA':'SAP 인스턴스'} 프로세스 없음 — 정지 상태. sapstartsrv 는 계속 실행됩니다)`,'wa');
   },
 
-  df(){
-    if(activeTab==='db'){
-      apl(diskFullSim?[
-        'Filesystem              Size  Used Avail Use% Mounted on',
-        '/dev/sda1                50G   18G   32G  36% /',
-        '/dev/sdb1               300G  118G  182G  39% /hana/shared',
-        '/dev/sdb2               200G  191G    9G  96% /hana/data',   // 풀 상태
-        '/dev/sdb3               100G   12G   88G  12% /hana/log',
-        '/dev/sdb4               500G  180G  320G  36% /hana/backup',
-        'tmpfs                    32G  6.1G   26G  19% /dev/shm',
-      ]:[
-        'Filesystem              Size  Used Avail Use% Mounted on',
-        '/dev/sda1                50G   18G   32G  36% /',
-        '/dev/sdb1               300G  118G  182G  39% /hana/shared',
-        '/dev/sdb2               200G   48G  152G  24% /hana/data',
-        '/dev/sdb3               100G   12G   88G  12% /hana/log',
-        '/dev/sdb4               500G  180G  320G  36% /hana/backup',
-        'tmpfs                    32G  6.1G   26G  19% /dev/shm',
-      ]);
-    }else{
-      apl(diskFullSim?[
-        'Filesystem              Size  Used Avail Use% Mounted on',
-        '/dev/sda1                50G   22G   28G  44% /',
-        '/dev/sda3                30G   28G  2.0G  95% /usr/sap',     // 풀 상태
-        '/dev/sdb1               200G   87G  113G  44% /sapmnt',
-        '/dev/sdb2               100G   34G   66G  34% /usr/sap/trans',
-        'tmpfs                    16G  4.2G   12G  26% /dev/shm',
-      ]:[
-        'Filesystem              Size  Used Avail Use% Mounted on',
-        '/dev/sda1                50G   22G   28G  44% /',
-        '/dev/sda3                30G   18G   12G  60% /usr/sap',
-        '/dev/sdb1               200G   87G  113G  44% /sapmnt',
-        '/dev/sdb2               100G   34G   66G  34% /usr/sap/trans',
-        'tmpfs                    16G  4.2G   12G  26% /dev/shm',
-      ]);
+  df(args){
+    // 마운트 구성은 mountTable()(04-core.js) 한 곳에서 관리 — df · mount · /etc/fstab 이 같은 값을 쓴다
+    const tgt=(args||[]).filter(a=>!a.startsWith('-')).map(a=>rp(a));
+    let rows=mountTable();
+    if(tgt.length){
+      // df <경로>: 그 경로가 속한 파일시스템만
+      const pick=t=>rows.filter(m=>t===m.mp||t.startsWith(m.mp==='/'?'/':m.mp+'/')).sort((x,y)=>y.mp.length-x.mp.length)[0];
+      const miss=tgt.find(t=>!FS[t]&&!isFile(t));
+      if(miss){ap(`df: ${miss}: No such file or directory`,'er');return;}
+      rows=[...new Set(tgt.map(pick))];
     }
+    ap('Filesystem                   Size  Used Avail Use% Mounted on');
+    rows.forEach(m=>{
+      const used=diskFullSim&&m.full?m.full:m.used, sz=parseInt(m.size,10), u=parseFloat(used);
+      const pct=Math.round(u/sz*100), avail=sz-u;
+      ap(`${m.dev.padEnd(27)} ${m.size.padStart(5)} ${used.padStart(5)} ${((avail<10?avail.toFixed(1):String(Math.round(avail)))+'G').padStart(5)} ${String(pct).padStart(3)}% ${m.mp}`,pct>=95?'er':pct>=85?'wa':'');
+    });
   },
 
   free(){
@@ -538,6 +531,10 @@ const CMDS={
       if(doAscs)setAscsState(true);
       if(!doInst)return;
       if(_srv==='ap1'&&faults.startsrvDown)setFault('startsrvDown',false);   // startsap 이 sapstartsrv 도 다시 띄운다
+      if(_srv==='ap1'&&ipcLeft){
+        apS(_srv,`(${inst.name} 은 기동하지 못했습니다 — 이전 실행이 남긴 공유 메모리가 있습니다: cleanipc ${inst.nr} show → cleanipc ${inst.nr} remove)`,'er');
+        return;
+      }
       if(!dbAvail()){
         apS(_srv,`(${inst.name} 은 기동하지 못했습니다 — Work Process 가 DB 에 접속하지 못해 종료됐습니다. DB 를 먼저 기동한 뒤 다시 실행하세요)`,'er');
         return;
@@ -744,6 +741,12 @@ const CMDS={
       setTimeout(()=>{
         if(needAscs)setAscsState(true);
         if(sapOn)return;
+        if(_srv==='ap1'&&ipcLeft){
+          // 이전 비정상 종료가 남긴 공유 메모리 때문에 디스패처가 초기화에 실패 (Note 17108 "Shared memory still present, startup fails")
+          if(func==='StartWait')apS(_srv,'FAIL: process disp+work Dispatcher not running','er');
+          apS(_srv,`(${inst.name} 기동 실패 — 이전 실행이 남긴 공유 메모리가 있습니다. ipcs -m / cleanipc ${inst.nr} show 로 확인 후 cleanipc ${inst.nr} remove)`,'er');
+          return;
+        }
         if(!dbAvail()){
           // DB 에 접속하지 못하면 Work Process 가 초기화에 실패하고 디스패처도 종료된다
           if(func==='StartWait')apS(_srv,'FAIL: process disp+work Dispatcher not running','er');
@@ -945,22 +948,25 @@ const CMDS={
       'login/system_client':'000',
       'SAPGLOBALHOST':AP_HOST,'SAPSYSTEMNAME':'S4H','SAPSYSTEM':inst.nr,
     };
+    // 출력 형식: check = KBA 3621283(머리말)·3385361(메모리 요약)·2178448(Errors/Warnings detected), 단일 조회는 값만 출력 = Note 2322033
     if(args[0]==='check'){
-      ap(`sappfpar: parameter check`);
-      ap(`profile: ${pf}`);
-      Object.entries(PARAMS).forEach(([k,v])=>ap(`  OK : ${k.padEnd(28)} = ${v}`,'su'));
-      ap('Profile check: OK','su');
-    }else if(args[0]==='-v'){
-      const param=args.slice(1).find(a=>!a.startsWith('pf='));
-      ap(`sappfpar: parameter query`);
-      ap(`profile: ${pf}`);
-      if(param&&PARAMS[param]!==undefined) ap(`${param} = ${PARAMS[param]}`,'su');
-      else if(param) ap(`${param} = (parameter not found)`,'wa');
-      else ap('사용법: sappfpar -v <param> pf=<profile>','wa');
+      if(!isFile(rp(pf))){ap(`sappfpar: profile ${pf} not found`,'er');return;}
+      apl([`==   Checking profile:     ${pf}`,'==   SAP Release 793','==   SAP Patch 100','==   System ID 390 (AMD/Intel x86_64 with Linux)','',
+        '***********************************************************','* Parameters *','***********************************************************','',
+        '***********************************************************','* Memory Space Requirements Estimated *','***********************************************************',
+        ' Shared memory....................:      8214 MB',' ..in pool 10       40 MB,    0% used',' ..in pool 40      168 MB,    0% used',' ..not in pool:    7998 MB',
+        ' Processes........................:       724 MB',' Extended Memory .................:      4096 MB',
+        ' ------------------------------------------------',
+        ' Total, minimum requirement.......:     13034 MB',' Process local heaps, worst case..:      7629 MB',' Total, worst case requirement....:     20663 MB','',
+        'Errors detected..................:    0','Warnings detected................:    0']);
+    }else if(args[0]==='all'){
+      Object.entries(PARAMS).forEach(([k,v])=>ap(`${k.padEnd(30)} ${v}`));
     }else{
-      ap('사용법:','wa');
-      ap('  sappfpar -v <param> pf=<profile>   (파라미터 단일 조회)','wa');
-      ap('  sappfpar check pf=<profile>        (전체 파라미터 체크)','wa');
+      // sappfpar <파라미터> pf=<프로파일> → 값만 출력. (예전 시뮬레이터 표기 -v 도 받아 준다)
+      const param=args.find(a=>!a.startsWith('pf=')&&a!=='-v');
+      if(!param){apl(['사용법: sappfpar <파라미터> pf=<프로파일>     (값 조회)','        sappfpar check pf=<프로파일>          (프로파일 검사 · 메모리 요구량)','        sappfpar all pf=<프로파일>            (전체 파라미터)'],'wa');return;}
+      if(PARAMS[param]!==undefined)ap(PARAMS[param]);
+      else{ap('');ap(`(시뮬레이터: '${param}' 값은 준비돼 있지 않습니다 — sappfpar all 로 목록 확인)`,'mu');}
     }
   },
 
@@ -1369,7 +1375,7 @@ const CMDS={
       '/hana/log/S4H':        '12G',
       '/hana/shared/S4H':     '18G',
       '/usr/sap/S4H/HDB00':   '2.1G',
-      '/usr/sap/S4H/HDB00/trace':'1.8G',
+      '/usr/sap/S4H/HDB00/s4hdb01/trace':'1.8G',
     };
     const baseMap=activeTab==='db'?DIR_SIZE_DB:DIR_SIZE_AP;
     const sizeMap=new Proxy({},{get:(_,k)=>baseMap[k]||baseMap[String(k).replace(/D01/g,'D00')]}); // AP2(D01) 경로 → D00 크기표
@@ -1750,40 +1756,54 @@ const CMDS={
       {num:'K900003.S4H',date:'2026/05/08',user:'s4hadm'},
     ];
     const buf=window._tpBuffer;
+    // 버전 줄·종료 문구: KBA 3645910(793) / 2490101, connect 성공 문구: Note 47316, addtobuffer: Note 72892
+    const TP_VER='This is tp version 381.584.54 (release 793, unicode enabled)';
+    const tpEnd=(rc=0)=>apl([`tp finished with return code: ${rc}`,'meaning:',rc===0?'  Everything OK':'  A tool used by tp produced warnings'],rc?'wa':'');
     if(sub==='showbuffer'){
       const sid=args[1]||SID;
-      ap(`This is tp version 380.04.79 (release 793 - unicode enabled)`);
+      ap(TP_VER);
       ap(``);
       ap(`Bufferfile for ${sid} at: /usr/sap/trans/buffer/${sid}`);
       ap(``);
       buf.forEach(e=>ap(`  SALM  ${e.num}   Import ${e.date} ${e.user}`));
       ap(``);
       ap(`${buf.length} entr${buf.length===1?'y':'ies'} in buffer for ${sid}`);
+      tpEnd();
     }else if(sub==='count'){
       const sid=args[1]||SID;
       ap(`${buf.length} request${buf.length===1?'':'s'} in buffer for ${sid}`);
     }else if(sub==='connect'){
       const sid=args[1]||SID;
-      ap(`This is tp version 380.04.79`);
-      ap(`tp connect ${sid} OK (R3trans return code: 0)`,'su');
+      ap(TP_VER);
+      if(dbAvail()){ap(`Connection to Database of ${sid} was successful.`,'su');tpEnd();}
+      else{ap(`ERROR: Connect to ${sid} failed (20260508094217, probably wrong environment).`,'er');apl(['tp returncode summary:','','TOOLS: Highest return code of single steps was: 0','ERRORS: Highest tp internal error was: 0232','tp finished with return code: 232','meaning:','  connect failed'],'er');setRc(232);}
     }else if(sub==='addtobuffer'){
       const trnum=args[1]||'';
       const sid=args[2]||SID;
       if(!trnum){ap('usage: tp addtobuffer <TRNUMBER> <SID>','wa');return;}
       const today=new Date().toISOString().slice(0,10).replace(/-/g,'/');
       buf.push({num:trnum,date:today,user});
-      ap(`This is tp version 380.04.79`);
-      ap(`tp addtobuffer ${trnum} ${sid}: ok`,'su');
+      ap(TP_VER);
+      ap(`Addtobuffer successful for ${trnum}`,'su');tpEnd();
     }else if(sub==='importall'){
       const sid=args[1]||SID;
-      ap(`This is tp version 380.04.79`);
+      ap(TP_VER);
       ap(`Importing all requests for ${sid} ...`,'in');
       buf.forEach(e=>ap(`  ${e.num}  return code: 0`,'su'));
       const cnt=buf.length;
       window._tpBuffer=[];
-      ap(`tp importall ${sid}: ${cnt} request${cnt===1?'':'s'} imported (rc=0)`,'su');
+      ap(`(${cnt} request${cnt===1?'':'s'} imported)`,'mu');tpEnd();
+    }else if(sub==='import'){
+      const trnum=args[1]||'',sid=args[2]||SID;
+      if(!trnum){ap('usage: tp import <TRNUMBER> <SID> [client=<nnn>] [U<모드>]','wa');return;}
+      const i=buf.findIndex(e=>e.num.replace(/\.S4H$/,'')===trnum.replace(/\.S4H$/,'')||e.num===trnum);
+      ap(TP_VER);
+      if(i<0){ap(`ERROR: ${trnum} is not in the buffer of ${sid} — tp addtobuffer ${trnum} ${sid} 를 먼저 실행하세요`,'er');apl(['tp finished with return code: 212','meaning:','  could not access file as supposed (see dev_tp or SLOG for more details)'],'er');setRc(212);return;}
+      if(!dbAvail()){ap(`ERROR: Connect to ${sid} failed`,'er');setRc(232);return;}
+      buf.splice(i,1);
+      ap(`(${trnum} 을 ${sid} 에 import — 로그: /usr/sap/trans/log/ALOG*.log, SLOG.log)`,'mu');tpEnd();
     }else{
-      ap(`tp: command '${sub}' not supported in simulator`,'wa');
+      ap(`(시뮬레이터: tp ${sub} 는 지원하지 않습니다 — showbuffer, addtobuffer, import, importall, count, connect)`,'wa');
     }
   },
 
@@ -1983,6 +2003,211 @@ const CMDS={
     ap(`python: can't open file '${args[0]}': [Errno 2] No such file or directory`,'er');
   },
 
+
+  /* ═══ SAP Host Agent — /usr/sap/hostctrl/exe (PATH 에 없으므로 전체 경로로 실행) ═══
+     출력 형식: saphostexec -status = KBA 2665681, -version 첫 줄 = KBA 3415455, -restart = KBA 2515066,
+                saphostctrl ListInstances = KBA 1831200, ListDatabases = Note 2518569, GetDatabaseStatus = KBA 2629520 */
+  saphostexec(args){
+    const sub=args[0]||'';
+    const osc=window._saposcolOn!==false;
+    if(sub==='-status'){
+      apl(['saphostexec running (pid = 1630)','sapstartsrv running (pid = 1633)',osc?`saposcol running (pid = ${activeTab==='db'?3391:24315})`:'saposcol stopped']);
+    }else if(sub==='-version'){
+      apl(['/usr/sap/hostctrl/exe/./saphostexec: 722, patch 1300, changelist 2203916, linuxx86_64, opt (EXT) (Jun 24 2023, 11:22:18)',
+        '','--------------------','SAPHOSTAGENT information','--------------------',
+        'kernel release                722','kernel make variant           722_REL','compiled on                   Linux GNU SLES-12 x86_64 cc8.2.1 use-pr230530 for linuxx86_64',
+        'compiled for                  64 BIT','compilation mode              Non-Unicode','compile time                  Jun 24 2023 11:22:18',
+        'patch number                  1300','latest change number          2203916']);
+    }else if(sub==='-restart'){
+      if(user!=='root'){ap('saphostexec: -restart 는 root 로 실행해야 합니다 (su - root)','er');return;}
+      window._saposcolOn=true;
+      apl(['saphostexec is already running (pid=1630). Stopping...-> Start /usr/sap/hostctrl/exe/saphostexec pf=/usr/sap/hostctrl/exe/host_profile <-',
+        'start hostcontrol using profile /usr/sap/hostctrl/exe/host_profile']);
+      ap('(Host Agent 가 재시작되며 saposcol 도 함께 다시 올라옵니다)','mu');
+    }else{
+      apl(['usage: /usr/sap/hostctrl/exe/saphostexec -status | -version | -restart'],'wa');
+    }
+  },
+  saphostctrl(args){
+    const joined=args.join(' ');
+    const func=(joined.match(/-function\s+(\S+)/)||[])[1]||'';
+    if(!func){ap('usage: /usr/sap/hostctrl/exe/saphostctrl -function ListInstances | ListDatabases | GetDatabaseStatus -dbname <이름> -dbtype hdb','wa');return;}
+    const hana=`Instance name: HDB00, Hostname: ${primaryHost()}, Vendor: HDB, Type: hdb, Release: 2.00.067.00.1685702766`;
+    if(func==='ListInstances'){
+      // ' Inst Info : <SID> - <NR> - <host> - <커널 릴리스>, patch <n>, changelist <n>' — 이 호스트에 설치된 인스턴스(기동 여부 무관)
+      if(activeTab==='db')ap(` Inst Info : S4H - 00 - ${HOST} - 753, patch 1134, changelist 2167538`);
+      else{
+        const inst=apInst();
+        if(activeServer==='ap1')ap(` Inst Info : S4H - 01 - ${HOST} - 793, patch 100, changelist 2190214`);
+        ap(` Inst Info : S4H - ${inst.nr} - ${HOST} - 793, patch 100, changelist 2190214`);
+      }
+    }else if(func==='ListDatabases'){
+      const up=dbAvail();
+      apl([hana,`Database name: SYSTEMDB, Status: ${db1On||(haMode&&db2On)?'Running':'Stopped'}`,`Database name: S4H, Status: ${up?'Running':faults.hanaSvcFail&&db1On?'Error':'Stopped'}`],up?'':'wa');
+    }else if(func==='GetDatabaseStatus'){
+      const name=(joined.match(/-dbname\s+(\S+)/)||[])[1];
+      if(!name){ap('ERROR: Missing mandatory parameter: -dbname <이름> -dbtype hdb','er');return;}
+      if(!/^(S4H|SYSTEMDB)$/i.test(name)){ap(`ERROR: Database '${name}' not found`,'er');return;}
+      const inst=db1On||(haMode&&db2On), up=dbAvail();
+      apl([`Database Status: ${up?'Running':inst?'Error':'Stopped'}`,
+        `Component name: sapstartsrv (HDB sapstartsrv), Status: Running (Running)`,
+        `Component name: hdbnameserver (HDB Nameserver), Status: ${inst?'Running (Running)':'Stopped (Stopped)'}`,
+        `Component name: hdbindexserver (HDB Indexserver-S4H), Status: ${up?'Running (Running)':'Stopped (Stopped)'}`,
+        `Component name: hdbconnectivity (HDB Connectivity), Status: ${up?'Running (SQL Connect is possible)':'Error (SQLconnect not possible)'}`],up?'':'wa');
+    }else{
+      ap(`(시뮬레이터: saphostctrl -function ${func} 는 지원하지 않습니다 — ListInstances | ListDatabases | GetDatabaseStatus)`,'wa');
+    }
+  },
+
+  /* ═══ IPC ═══ */
+  // ipcs — SAP 인스턴스의 공유 메모리 키는 10000 + NR*100 + 세그먼트 번호 (NR 00 → 0x00002711~)
+  ipcs(args){
+    const onlyM=args.includes('-m'),onlyS=args.includes('-s'),onlyQ=args.includes('-q');
+    const all=!onlyM&&!onlyS&&!onlyQ;
+    const live=activeTab==='ap'?(sapOn||(activeServer==='ap1'&&ipcLeft)):dbOn;
+    const base=activeTab==='ap'?10000+parseInt(apInst().nr,10)*100:10000;
+    const hex=n=>'0x'+n.toString(16).padStart(8,'0');
+    if(all||onlyQ)apl(['','------ Message Queues --------','key        msqid      owner      perms      used-bytes   messages    ']);
+    if(all||onlyM){
+      apl(['','------ Shared Memory Segments --------','key        shmid      owner      perms      bytes      nattch     status      ']);
+      ap(`0x00004dbe 32768      root       777        2097152    1                       `);   // saposcol
+      if(live&&activeTab==='ap')[[1,4096],[2,40024],[3,134217728],[4,1048576],[6,536870912],[31,4806000],[62,85983232]].forEach(([id,b],i)=>
+        ap(`${hex(base+id)} ${String(65537+i*32769).padEnd(10)} s4hadm     740        ${String(b).padEnd(10)} ${String(sapOn?14:0).padEnd(10)}                  `));
+      if(live&&activeTab==='db')[[1,4096],[2,1048576]].forEach(([id,b],i)=>
+        ap(`${hex(base+id)} ${String(98305+i*32769).padEnd(10)} s4hadm     640        ${String(b).padEnd(10)} 6                       `));
+    }
+    if(all||onlyS){
+      apl(['','------ Semaphore Arrays --------','key        semid      owner      perms      nsems     ']);
+      if(live&&activeTab==='ap')[1,2,3].forEach((id,i)=>ap(`${hex(base+id)} ${String(32768+i*32769).padEnd(10)} s4hadm     740        1         `));
+    }
+    ap('');
+    if(activeTab==='ap'&&!sapOn&&activeServer==='ap1'&&ipcLeft)ap('(인스턴스가 정지했는데 s4hadm 의 공유 메모리가 남아 있습니다 — nattch 0. cleanipc 00 show 로 확인)','wa');
+  },
+  // cleanipc <NR> show|remove — 정지한 인스턴스가 남긴 IPC 자원 정리 (Note 17108).
+  //   실행 중인 인스턴스에 쓰면 애플리케이션 서버가 죽는다 (KBA 1827388 / 2822478). 출력 형식은 Note 에 없어 요약 표시(⬜).
+  cleanipc(args){
+    if(activeTab!=='ap'){ap('bash: cleanipc: command not found','er');return;}
+    const nr=args[0],act=args[1]||'show',inst=apInst();
+    if(!/^\d\d$/.test(nr||'')||!['show','remove'].includes(act)){ap('usage: cleanipc <인스턴스 번호 2자리> [show|remove]      예: cleanipc 00 show','wa');return;}
+    const mine=nr===inst.nr, left=mine&&activeServer==='ap1'&&ipcLeft&&!sapOn;
+    const n=mine&&sapOn?10:left?10:0;
+    if(act==='remove'&&mine&&sapOn){
+      ap(`(시뮬레이터: 실행 중인 인스턴스(${inst.name})에는 cleanipc remove 를 실행하지 않습니다 — 실제로 실행하면 애플리케이션 서버가 즉시 죽습니다. KBA 1827388)`,'er');
+      return;
+    }
+    apl([`Show/Cleanup SAP-IPC-Objects (instance ${nr})`,
+      act==='show'?`Number of IPC-Objects...........:   ${n}`:`Number of removed IPC-Objects...:   ${n}`]);
+    if(act==='show'&&left)ap('(정지한 인스턴스의 IPC 자원이 남아 있습니다 — 이 상태로는 기동에 실패할 수 있습니다: cleanipc 00 remove)','wa');
+    if(act==='remove'&&left){ipcLeft=false;_stateChanged();ap('(남은 공유 메모리·세마포어를 제거했습니다 — 이제 인스턴스를 기동할 수 있습니다)','mu');}
+  },
+
+  /* ═══ OS 점검 ═══ */
+  mount(args){
+    if(args.length){ap('(시뮬레이터: mount 는 인자 없이 현재 마운트 목록만 표시합니다)','wa');return;}
+    const ip=hostInfo(HOST).ip;
+    const opt={ext4:'rw,relatime',xfs:'rw,noatime,attr2,inode64,logbufs=8,logbsize=32k,noquota',
+      nfs4:`rw,relatime,vers=4.1,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=${ip},local_lock=none,addr=10.10.1.60`};
+    apl(['sysfs on /sys type sysfs (rw,nosuid,nodev,noexec,relatime)','proc on /proc type proc (rw,nosuid,nodev,noexec,relatime)',
+      ...mountTable().map(m=>m.type==='tmpfs'?`tmpfs on ${m.mp} type tmpfs (rw,nosuid,nodev,size=${parseInt(m.size,10)*1048576}k)`:`${m.dev} on ${m.mp} type ${m.type} (${opt[m.type]})`)]);
+  },
+  lsblk(){
+    apl(activeTab==='db'?[
+      'NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS',
+      'sda      8:0    0   66G  0 disk ',
+      '├─sda1   8:1    0   50G  0 part /',
+      '└─sda2   8:2    0   16G  0 part [SWAP]',
+      'sdb      8:16   0  1.1T  0 disk ',
+      '├─sdb1   8:17   0  300G  0 part /hana/shared',
+      '├─sdb2   8:18   0  200G  0 part /hana/data',
+      '├─sdb3   8:19   0  100G  0 part /hana/log',
+      '└─sdb4   8:20   0  500G  0 part /hana/backup',
+    ]:[
+      'NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS',
+      'sda      8:0    0   88G  0 disk ',
+      '├─sda1   8:1    0   50G  0 part /',
+      '├─sda2   8:2    0    8G  0 part [SWAP]',
+      '└─sda3   8:3    0   30G  0 part /usr/sap',
+    ]);
+    if(activeTab==='ap')ap('(/sapmnt 와 /usr/sap/trans 는 NFS 라서 블록 장치 목록에 없습니다 — mount | grep nfs 로 확인)','mu');
+  },
+  ip(args){
+    const a=args.filter(x=>!x.startsWith('-'))[0]||'';
+    const h=hostInfo(HOST),mac='00:50:56:9a:1b:'+h.ip.split('.').pop();
+    if(/^a(d(d(r(ess)?)?)?)?$/.test(a)){
+      apl(['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000',
+        '    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00',
+        '    inet 127.0.0.1/8 scope host lo','       valid_lft forever preferred_lft forever',
+        '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 1000',
+        `    link/ether ${mac} brd ff:ff:ff:ff:ff:ff`,
+        `    inet ${h.ip}/24 brd 10.10.1.255 scope global eth0`,'       valid_lft forever preferred_lft forever']);
+    }else if(/^r(o(u(te)?)?)?$/.test(a)){
+      apl(['default via 10.10.1.1 dev eth0 proto static ',`10.10.1.0/24 dev eth0 proto kernel scope link src ${h.ip} `]);
+    }else if(/^l(i(nk?)?)?$/.test(a)){
+      apl(['1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000','    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00',
+        '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP mode DEFAULT group default qlen 1000',`    link/ether ${mac} brd ff:ff:ff:ff:ff:ff`]);
+    }else ap('Usage: ip [ -4 ] { addr | route | link }      예: ip a, ip r','wa');
+  },
+  ulimit(args){
+    // <sid>adm 한도 — SAP 권장: nofile 1048576 (limits.d/99-sap.conf)
+    const L=[['core file size','blocks, -c','unlimited'],['data seg size','kbytes, -d','unlimited'],['scheduling priority','-e','0'],['file size','blocks, -f','unlimited'],
+      ['pending signals','-i','255838'],['max locked memory','kbytes, -l','unlimited'],['max memory size','kbytes, -m','unlimited'],['open files','-n','1048576'],
+      ['pipe size','512 bytes, -p','8'],['POSIX message queues','bytes, -q','819200'],['real-time priority','-r','0'],['stack size','kbytes, -s','8192'],
+      ['cpu time','seconds, -t','unlimited'],['max user processes','-u','unlimited'],['virtual memory','kbytes, -v','unlimited'],['file locks','-x','unlimited']];
+    const f=args[0]||'';
+    if(f==='-a'){L.forEach(([n,o,v])=>ap(`${(n+' ').padEnd(24,' ')}(${o}) ${v}`.replace(/^(.{24})/,m=>m)));return;}
+    const hit=L.find(([,o])=>o.endsWith(f));
+    if(!f)ap('unlimited');else if(hit&&/^-[a-z]$/.test(f))ap(hit[2]);else ap(`bash: ulimit: ${f}: invalid option`,'er');
+  },
+  sysctl(args){
+    // SAP/HANA 권장 커널 파라미터 예시값 (sapconf/saptune 이 설정하는 항목들 — 값은 시스템 크기에 따라 다르다)
+    const db=activeTab==='db';
+    const P={'kernel.sem':'32000\t1024000000\t500\t32000','kernel.shmmax':'18446744073692774399','kernel.shmall':'1152921504606846720','kernel.shmmni':'32768',
+      'vm.max_map_count':'2147483647','vm.swappiness':'10','vm.dirty_ratio':'20','vm.dirty_background_ratio':'10',
+      'net.ipv4.ip_local_port_range':db?'40000\t61000':'32768\t60999','net.core.somaxconn':'4096','net.ipv4.tcp_keepalive_time':'300','kernel.numa_balancing':'0','fs.file-max':'20000000'};
+    const keys=args.filter(a=>!a.startsWith('-'));
+    if(args.includes('-a')||args.includes('-A')){Object.entries(P).forEach(([k,v])=>ap(`${k} = ${v}`));return;}
+    if(!keys.length){ap('usage: sysctl <변수> | sysctl -a      예: sysctl vm.max_map_count','wa');return;}
+    if(args.includes('-w')||keys.some(k=>k.includes('='))){ap(user==='root'?'(시뮬레이터: 커널 파라미터 변경은 지원하지 않습니다 — 조회만)':`sysctl: permission denied on key "${keys[0].split('=')[0]}"`,user==='root'?'wa':'er');return;}
+    keys.forEach(k=>P[k]!==undefined?ap(`${k} = ${P[k]}`):ap(`sysctl: cannot stat /proc/sys/${k.replace(/\./g,'/')}: No such file or directory`,'er'));
+  },
+  crontab(args){
+    if(args[0]!=='-l'){ap('(시뮬레이터: crontab 은 -l(목록 보기)만 지원합니다)','wa');return;}
+    if(user==='root'){ap('no crontab for root');return;}
+    apl(activeTab==='db'?['# m h dom mon dow command','30 1 * * * /home/s4hadm/hdb_backup_check.sh >> /tmp/hdb_backup_check.log 2>&1']
+      :['# m h dom mon dow command','0 6 * * * /home/s4hadm/sap_trans_check.sh >> /tmp/sap_trans_check.log 2>&1']);
+  },
+  rpm(args){
+    const PK=['sles-release-15.4-150400.58.7.3.x86_64','SLES_SAP-release-15.4-150400.3.6.1.x86_64','kernel-default-5.14.21-150400.24.81.1.x86_64','glibc-2.31-150300.52.2.x86_64',
+      'libgcc_s1-12.3.0+git1204-150000.1.16.1.x86_64','libstdc++6-12.3.0+git1204-150000.1.16.1.x86_64','libatomic1-12.3.0+git1204-150000.1.16.1.x86_64',
+      'saptune-3.1.0-150400.15.3.1.x86_64','sapconf-5.0.5-150400.16.1.noarch','uuidd-2.37.2-150400.8.20.1.x86_64','insserv-compat-0.1-150000.4.6.1.noarch',
+      'chrony-4.1-150400.16.3.1.x86_64','nfs-client-2.1.1-150100.10.37.1.x86_64','systemd-249.16-150400.8.33.1.x86_64'];
+    if(args[0]==='-qa'||args[0]==='-aq'){PK.forEach(p=>ap(p));return;}
+    if(args[0]==='-q'&&args[1]){const h=PK.find(p=>p.startsWith(args[1]+'-'));h?ap(h):ap(`package ${args[1]} is not installed`,'er');return;}
+    ap('usage: rpm -qa [| grep <이름>]   |   rpm -q <패키지>','wa');
+  },
+  which(args){
+    if(!args.length)return;
+    args.filter(a=>!a.startsWith('-')).forEach(c=>{
+      const p=cmdPath(c);
+      if(p)ap(p);else{ap(`which: no ${c} in (${(getEnvList().find(e=>e.startsWith('PATH='))||'PATH=').slice(5)})`,'er');
+        if(c==='saphostexec'||c==='saphostctrl')ap(`(Host Agent 도구는 PATH 에 없습니다 — /usr/sap/hostctrl/exe/${c} 로 실행하세요)`,'mu');}
+    });
+  },
+  type(args){
+    args.forEach(c=>{
+      if(SHELL_BUILTINS.includes(c))ap(`${c} is a shell builtin`);
+      else if(cdAliasTarget(c))ap(`${c} is aliased to \`cd ${cdAliasTarget(c)}'`);
+      else if(cmdPath(c))ap(`${c} is ${cmdPath(c)}`);
+      else ap(`bash: type: ${c}: not found`,'er');
+    });
+  },
+  alias(args){
+    if(args.length){ap('(시뮬레이터: alias 정의는 지원하지 않습니다 — 인자 없이 실행하면 목록을 봅니다)','wa');return;}
+    Object.keys(CD_ALIASES[activeTab]).forEach(k=>ap(`alias ${k}='cd ${cdAliasTarget(k)}'`));
+  },
+  // <sid>adm 로그인 스크립트(sapenv / hdbenv.sh)가 정의하는 이동 별칭 — cdexe, cdpro, cdglo, cdD / cdhdb, cdtrace, cdcoc, cdpy
+  cdexe(){cdAlias('cdexe');}, cdpro(){cdAlias('cdpro');}, cdglo(){cdAlias('cdglo');}, cdD(){cdAlias('cdD');},
+  cdhdb(){cdAlias('cdhdb');}, cdtrace(){cdAlias('cdtrace');}, cdcoc(){cdAlias('cdcoc');}, cdpy(){cdAlias('cdpy');},
 
   /* ── fault: 장애 주입 (시뮬레이터 전용 명령 — 실제 SAP/Linux 명령이 아님) ── */
   fault(args){

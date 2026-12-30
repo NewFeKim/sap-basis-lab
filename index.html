@@ -78,6 +78,11 @@
     <button type="button" onclick="rc('sapcontrol -nr 00 -function GetSystemInstanceList')">InstanceList</button>
     <button type="button" onclick="rc('lgtst -H s4happ01 -S sapmsS4H')">lgtst</button>
     <button type="button" onclick="rc('systemctl status SAPS4H_00')">systemctl</button>
+    <button type="button" onclick="rc('/usr/sap/hostctrl/exe/saphostexec -status')">Host Agent</button>
+    <button type="button" onclick="rc('mount | grep nfs')">mount|grep nfs</button>
+    <button type="button" onclick="rc('ipcs -m')">ipcs -m</button>
+    <button type="button" onclick="rc('ulimit -a')">ulimit -a</button>
+    <button type="button" onclick="rc('ps -ef | grep dw.sap | awk \'{print $2}\'')">ps|awk PID</button>
     <button type="button" onclick="rc('fault list')">fault(장애 주입)</button>
     <button type="button" onclick="rc('help')">help</button>
   </div>
@@ -101,13 +106,15 @@
     <button type="button" onclick="rc('sapcontrol -nr 00 -function GetProcessList')">sc GetProcessList</button>
     <button type="button" onclick="rc('sapcontrol -nr 00 -function Start')">sc Start</button>
     <button type="button" onclick="rc('sapcontrol -nr 00 -function Stop')">sc Stop</button>
-    <button type="button" onclick="rc('tail -f /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</button>
+    <button type="button" onclick="rc('tail -f /usr/sap/S4H/HDB00/s4hdb01/trace/nameserver_s4hdb01.30001.000.trc')">tail -f nameserver</button>
     <button type="button" onclick="rc('df -h')">df -h</button>
     <button type="button" onclick="rc('hdbnsutil -sr_state')">sr_state</button>
     <button type="button" onclick="rc('hdbnsutil -sr_stateConfiguration')">sr_stateConfig</button>
     <button type="button" onclick="rc('HDBSettings.sh systemReplicationStatus.py')">srStatus.py</button>
     <button type="button" onclick="rc('hdbsql -i 00 -u SYSTEM -p &lt;password&gt; &quot;SELECT * FROM M_SERVICE_REPLICATION&quot;')">M_SERVICE_REPLICATION</button>
     <button type="button" onclick="rc('systemctl status SAPS4H_00')">systemctl</button>
+    <button type="button" onclick="rc('cdtrace ; ls')">cdtrace</button>
+    <button type="button" onclick="rc('/usr/sap/hostctrl/exe/saphostctrl -function ListDatabases')">ListDatabases</button>
     <button type="button" onclick="rc('iostat -x')">iostat -x</button>
     <button type="button" onclick="rc('id')">id</button>
     <button type="button" onclick="rc('env | grep HDB')">env|grep HDB</button>

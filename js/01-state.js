@@ -68,6 +68,8 @@ const faults={wpCrash:false,hanaSvcFail:false,startsrvDown:false};
 // hanaSvcFail 의 원인 파일(소유자가 root 로 바뀐 데이터 볼륨) — chown 으로 바로잡으면 _hsfCauseFixed=true, 그 뒤 재기동해야 정상화
 const HSF_FILE='/hana/data/S4H/mnt00001/hdb00003.00003/datavolume_0000.dat';
 let _hsfCauseFixed=false;
+// 비정상 종료가 남긴 IPC 자원(공유 메모리)이 AP1 D00 에 남아 있는가 — cleanipc 00 remove 로 정리해야 기동된다 (퀴즈 initialState.ipcLeft)
+let ipcLeft=false;
 
 // 현재 활성 상태 (탭 전환 시 교체)
 let cwd=apCwd, user=apUser;

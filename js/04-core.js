@@ -35,7 +35,14 @@ function ap(text,cls=''){
 function apl(lines,cls=''){lines.forEach(l=>ap(l,cls));}
 function apc(cmd){ap(gp()+' '+cmd,'mu');}
 
-function rp(p){
+// 예전 시뮬레이터 경로 호환: /usr/sap/S4H/HDB00/trace → /usr/sap/S4H/HDB00/<호스트>/trace (실제 HANA 트레이스 위치)
+function aliasPath(p){
+  if(activeTab!=='db')return p;
+  const m=p.match(/^\/usr\/sap\/S4H\/HDB00\/trace(\/.*)?$/);
+  return m?`/usr/sap/S4H/HDB00/${HOST}/trace${m[1]||''}`:p;
+}
+function rp(p){return aliasPath(_rp(p));}
+function _rp(p){
   if(!p)return cwd;
   // ~ / ~/path → 현재 사용자 홈
   if(p==='~')p=homeOf(user);
@@ -128,7 +135,7 @@ function clearFaults(){
 // 퀴즈 시작 시: 이전 실습이 남긴 장애·역할을 기본값으로 되돌린다 (기동 상태 플래그는 건드리지 않음)
 function resetSimExtras(){
   srRole={db1:'primary',db2:'secondary'};
-  ascsOn=true;
+  ascsOn=true;ipcLeft=false;
   clearFaults();
   if(typeof syncSrConfig==='function')syncSrConfig();
 }
@@ -149,6 +156,7 @@ function simState(key){
     case 'server':return activeServer;
     case 'dbAvail':return dbAvail();
     case 'replActive':return replActive();
+    case 'ipcLeft':return ipcLeft;
   }
   if(key.startsWith('fault.'))return hasFault(key.slice(6));
   if(key.startsWith('srRole.'))return srRole[key.slice(7)];
@@ -318,7 +326,7 @@ function pagerQuit(){
    파일 메타데이터 (find -size / -mtime 용)
 ─────────────────────────────────────────── */
 const FILE_META={
-  '/usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc':{size_mb:152,mtime_days:5},
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc':{size_mb:152,mtime_days:5},
   '/usr/sap/S4H/D00/work/dev_w0':{size_mb:8,mtime_days:0},
   '/usr/sap/S4H/D00/work/dev_disp':{size_mb:3,mtime_days:0},
   '/usr/sap/S4H/D00/work/dev_icm':{size_mb:2,mtime_days:0},
@@ -341,7 +349,7 @@ const FILE_META={
   '/var/log/messages':{size_mb:5,mtime_days:0},
   '/hana/shared/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc':{size_mb:152,mtime_days:5},
   '/hana/shared/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc':{size_mb:24,mtime_days:5},
-  '/usr/sap/S4H/HDB00/trace/backup.log':{size_mb:2,mtime_days:1},
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/backup.log':{size_mb:2,mtime_days:1},
   '/hana/data/S4H/mnt00001/hdb00001/datavolume_0000.dat':{size_mb:2048,mtime_days:0},
   '/hana/data/S4H/mnt00001/hdb00003.00003/datavolume_0000.dat':{size_mb:47104,mtime_days:0},
 };
@@ -577,6 +585,61 @@ function getEnvList(){
   return[...getApEnv(),...common];
 }
 
+// 파일시스템 마운트 구성 — df · mount · lsblk 공용 (/etc/fstab 내용과 일치시킬 것)
+//   AP: /sapmnt 와 /usr/sap/trans 는 NFS(공유), /usr/sap 는 로컬. full = 디스크 풀 시뮬(diskFullSim) 때의 사용량
+function mountTable(){
+  return activeTab==='db'?[
+    {dev:'/dev/sda1',mp:'/',type:'ext4',size:'50G',used:'18G'},
+    {dev:'/dev/sdb1',mp:'/hana/shared',type:'xfs',size:'300G',used:'118G'},
+    {dev:'/dev/sdb2',mp:'/hana/data',type:'xfs',size:'200G',used:'48G',full:'191G'},
+    {dev:'/dev/sdb3',mp:'/hana/log',type:'xfs',size:'100G',used:'12G'},
+    {dev:'/dev/sdb4',mp:'/hana/backup',type:'xfs',size:'500G',used:'180G'},
+    {dev:'tmpfs',mp:'/dev/shm',type:'tmpfs',size:'32G',used:'6.1G'},
+  ]:[
+    {dev:'/dev/sda1',mp:'/',type:'ext4',size:'50G',used:'22G'},
+    {dev:'/dev/sda3',mp:'/usr/sap',type:'xfs',size:'30G',used:'18G',full:'28.5G'},
+    {dev:'10.10.1.60:/export/sapmnt',mp:'/sapmnt',type:'nfs4',size:'200G',used:'87G'},
+    {dev:'10.10.1.60:/export/trans',mp:'/usr/sap/trans',type:'nfs4',size:'100G',used:'34G'},
+    {dev:'tmpfs',mp:'/dev/shm',type:'tmpfs',size:'16G',used:'4.2G'},
+  ];
+}
+
+// <sid>adm 의 이동 별칭 (sapenv / hdbenv.sh)
+const CD_ALIASES={
+  ap:{cdexe:()=>'/usr/sap/S4H/SYS/exe/run',cdpro:()=>'/usr/sap/S4H/SYS/profile',cdglo:()=>'/usr/sap/S4H/SYS/global',cdD:()=>`/usr/sap/S4H/${apInst().name}`},
+  db:{cdexe:()=>'/usr/sap/S4H/HDB00/exe',cdhdb:()=>'/usr/sap/S4H/HDB00',cdtrace:()=>`/usr/sap/S4H/HDB00/${HOST}/trace`,
+      cdcoc:()=>'/hana/shared/S4H/global/hdb/custom/config',cdpy:()=>'/usr/sap/S4H/HDB00/exe/python_support',cdglo:()=>'/hana/shared/S4H/global',cdpro:()=>'/usr/sap/S4H/SYS/profile'},
+};
+function cdAliasTarget(name){const f=CD_ALIASES[activeTab][name];return f?f():null;}
+function cdAlias(name){
+  const t=cdAliasTarget(name);
+  if(!t||user!=='s4hadm'){ap(`bash: ${name}: command not found`,'er');if(t)ap('(이 별칭은 s4hadm 의 로그인 환경에 정의돼 있습니다)','mu');return;}
+  if(!FS[t]){ap(`bash: cd: ${t}: No such file or directory`,'er');return;}
+  cwd=t;up();
+}
+// 명령의 실행 파일 경로 (which / type). 반환 null = PATH 에 없음
+const SHELL_BUILTINS=['cd','echo','exit','history','pwd','type','alias','ulimit'];
+function cmdPath(c){
+  if(!Object.prototype.hasOwnProperty.call(CMDS,c)||SHELL_BUILTINS.includes(c)||cdAliasTarget(c)||CD_ALIASES.ap[c]||CD_ALIASES.db[c])return null;
+  if(['help','fault','sm50','man'].includes(c)&&c!=='man')return null;              // 시뮬레이터 전용
+  if(['saphostexec','saphostctrl'].includes(c))return null;                         // Host Agent — PATH 밖
+  if(c==='saposcol')return'/usr/sap/hostctrl/exe/saposcol';
+  const db=activeTab==='db';
+  const SAPK=['sapcontrol','disp+work','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'];   // 커널 도구 — PATH 의 DIR_EXECUTABLE
+  const HDBK=['hdbsql','hdbnsutil','hdbcons','hdbuserstore','hdbbackupdiag','hdbbackupcheck'];
+  if(db){
+    if(c==='HDB'||c==='HDBSettings.sh')return`/usr/sap/S4H/HDB00/${c}`;
+    if(HDBK.includes(c)||c==='sapcontrol')return`/usr/sap/S4H/HDB00/exe/${c}`;
+    if(c==='python')return'/usr/sap/S4H/HDB00/exe/Python3/bin/python';
+    if(SAPK.includes(c))return null;
+  }else{
+    if(SAPK.includes(c))return`/usr/sap/S4H/${apInst().name}/exe/${c}`;
+    if(HDBK.includes(c)||c==='HDB'||c==='HDBSettings.sh')return null;
+    if(c==='python')return'/usr/bin/python3';
+  }
+  return['mount','ip','sysctl'].includes(c)?`/usr/sbin/${c}`:`/usr/bin/${c}`;
+}
+
 // AP 인스턴스 정보 (AP1=D00/NR 00, AP2=D01/NR 01)
 function apInst(server=activeServer){
   return server==='ap2'
@@ -692,12 +755,12 @@ M  in_ThErrHandle: 1
 M  *** ERROR => ThInit: db_connect (step TH_INIT, thRc ERROR-DB-CONNECT_ERROR, action STOP_WP, level 1) [thxxhead.c   2347]`},
 
   // HANA 테넌트 indexserver 기동 실패 (데이터 볼륨 파일 권한 문제) — DB1
-  {id:'hsf.idx',files:()=>FILES_DB,path:'/usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc',cond:()=>faults.hanaSvcFail,text:
+  {id:'hsf.idx',files:()=>FILES_DB,path:'/usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc',cond:()=>faults.hanaSvcFail,text:
 `[35120]{-1}[-1/-1] 2026-05-08 09:40:11.102331 i Basis            TraceStream.cpp(00789) : ==== Starting hdbindexserver, version 2.00.067.00.1685702766 (fa/hana2sp06), build linuxx86_64 ====
 [35120]{-1}[-1/-1] 2026-05-08 09:40:12.447120 e PersistenceManag PersistenceManagerImpl.cpp(03017) : Cannot open file "/hana/data/S4H/mnt00001/hdb00003.00003/datavolume_0000.dat", rc=13: Permission denied
 [35120]{-1}[-1/-1] 2026-05-08 09:40:12.447398 f Service_Startup  TrexService.cpp(00612) : FATAL: persistence startup failed
 [35120]{-1}[-1/-1] 2026-05-08 09:40:12.447911 e Basis            Crash.cpp(00715) : Process exited due to an error via explicit exit call with exit code 1 , no crash dump will be written`},
-  {id:'hsf.daemon',files:()=>FILES_DB,path:'/usr/sap/S4H/HDB00/trace/daemon.trc',cond:()=>faults.hanaSvcFail,text:
+  {id:'hsf.daemon',files:()=>FILES_DB,path:'/usr/sap/S4H/HDB00/s4hdb01/trace/daemon.trc',cond:()=>faults.hanaSvcFail,text:
 `[34765]{-1}[-1/-1] 2026-05-08 09:40:11.000812 i Daemon           TrexDaemon.cpp(01421) : start program hdbindexserver -port 30003
 [34765]{-1}[-1/-1] 2026-05-08 09:40:12.498770 e Daemon           TrexDaemon.cpp(00631) : process hdbindexserver with pid 35120 exited normally with status 1
 [34765]{-1}[-1/-1] 2026-05-08 09:40:17.501244 i Daemon           TrexDaemon.cpp(01421) : start program hdbindexserver -port 30003

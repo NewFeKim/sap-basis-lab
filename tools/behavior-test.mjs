@@ -396,7 +396,7 @@ test('이중화 모드의 AP2/DB2 에서 일반 퀴즈 시작 → Primary 쪽으
   s.api.QuizEngine.start(q.id);
   eq(s.state().activeServer, 'db1');
 });
-const QUIZ_TOTAL = 95, QUIZ_HA = 10;   // 퀴즈를 추가·삭제하면 여기와 codex-review 기대값(CLAUDE.md, ci.yml)을 함께 갱신
+const QUIZ_TOTAL = 100, QUIZ_HA = 10;   // 퀴즈를 추가·삭제하면 여기와 codex-review 기대값(CLAUDE.md, ci.yml)을 함께 갱신
 test(`퀴즈 정의: ${QUIZ_TOTAL}개 / ID 중복 없음 / haOnly ${QUIZ_HA}개`, () => {
   const s = createSim(); const Q = s.api.QUIZZES;
   eq(Q.length, QUIZ_TOTAL);
@@ -462,6 +462,95 @@ test('자유 모드: goalState 달성 시 자동 완료 (Q001)', () => {
   ok(s.api.QuizEngine.active, 'DB 만 기동한 시점엔 미완료');
   s.api.switchServer('ap1'); s.run('sapcontrol -nr 00 -function Start'); s.flush();
   ok(!s.api.QuizEngine.active && s.api.QuizStorage.isDone('Q001'));
+});
+
+/* ═══ 9. Host Agent / OS 점검 명령 ═══ */
+console.log('\n[9] Host Agent · IPC · OS 점검 · 이동 별칭');
+test('Host Agent 도구는 PATH 밖 — 전체 경로로만 실행', () => {
+  const s = createSim();
+  ok(has(s.run('saphostexec -status'), /command not found/) && has(s.run('which saphostexec'), /no saphostexec in/));
+  const st = s.run('/usr/sap/hostctrl/exe/saphostexec -status');
+  ok(has(st, /^saphostexec running \(pid = \d+\)$/) && has(st, /^saposcol running/));
+  eq(s.run('/usr/sap/hostctrl/exe/saphostctrl -function ListInstances').length, 2, 'AP1: D00 + ASCS01');
+  s.run('cd /usr/sap/hostctrl/exe'); ok(has(s.run('./saphostexec -version'), /722, patch/), './ 로도 실행');
+  ok(has(s.run('/usr/sap/hostctrl/exe/nosuch -x'), /No such file or directory/));
+  s.run('saposcol -k'); ok(has(s.run('/usr/sap/hostctrl/exe/saphostexec -status'), /saposcol stopped/), 'saposcol 상태 연동');
+  s.api.switchServer('db1');
+  ok(has(s.run('/usr/sap/hostctrl/exe/saphostctrl -function ListDatabases'), /^Database name: S4H, Status: Running$/));
+  s.run('HDB stop'); s.flush();
+  ok(has(s.run('/usr/sap/hostctrl/exe/saphostctrl -function GetDatabaseStatus -dbname S4H -dbtype hdb'), /^Database Status: Stopped$/));
+});
+test('df · mount · lsblk · /etc/fstab 이 같은 마운트 구성을 보여 준다 (AP: /sapmnt·trans 는 NFS)', () => {
+  const s = createSim();
+  const df = s.run('df -h'), mnt = s.run('mount');
+  for (const mp of ['/usr/sap', '/sapmnt', '/usr/sap/trans']) {
+    const dev = df.find((l) => l.endsWith(' ' + mp)).split(/\s+/)[0];
+    ok(has(mnt, new RegExp('^' + dev.replace(/[/.]/g, '\\$&') + ' on ' + mp + ' type ')), `${mp}: df 의 장치(${dev})가 mount 에 없음`);
+    ok(has(s.run('cat /etc/fstab'), new RegExp(dev.replace(/[/.]/g, '\\$&') + '\\s+' + mp + '\\s')), `${mp}: fstab 불일치`);
+  }
+  eq(s.run('mount | grep -c nfs4').join(), '2');
+  eq(s.run('df -h /usr/sap/trans/log').length, 2, '경로를 주면 해당 파일시스템 1행');
+  ok(has(s.run('df -h /usr/sap/S4H/D00/work'), / \/usr\/sap$/));
+  ok(has(s.run('lsblk'), /sda3 .* \/usr\/sap$/) && !has(s.run('lsblk'), /sapmnt$/));
+  s.run('fault on diskfull');
+  ok(has(s.run('df -h /usr/sap'), / 95% \/usr\/sap$/));
+});
+test('IPC 잔존: ipcs → cleanipc show/remove → 기동 (실행 중에는 remove 거부)', () => {
+  const s = createSim();
+  ok(has(s.run('ipcs -m'), /^0x00002711 .* s4hadm /), 'NR 00 의 SAP 공유 메모리 키 = 10001');
+  ok(has(s.run('cleanipc 00 remove'), /실행 중인 인스턴스/));
+  s.api.QuizEngine.start('S004');
+  eq(s.api.get('ipcLeft'), true); eq(s.api.get('sapOn'), false);
+  s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  eq(s.api.get('sapOn'), false, 'IPC 가 남아 있으면 기동 실패');
+  s.run('startsap'); s.flush(); eq(s.api.get('sapOn'), false);
+  ok(has(s.run('cleanipc 00 show'), /Number of IPC-Objects\.+:\s+10/));
+  s.run('cleanipc 00 remove'); eq(s.api.get('ipcLeft'), false);
+  ok(has(s.run('cleanipc 00 show'), /Number of IPC-Objects\.+:\s+0$/));
+  s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  eq(s.api.get('sapOn'), true);
+});
+test('이동 별칭(cdexe·cdpro·cdtrace·cdpy)과 HANA 트레이스 실제 경로 / 예전 경로 호환', () => {
+  const s = createSim();
+  s.run('cdpro'); eq(s.api.get('cwd'), '/usr/sap/S4H/SYS/profile');
+  s.run('cdexe'); ok(s.run('ls').join().includes('disp+work'));
+  ok(has(s.run('cdtrace'), /command not found/), 'cdtrace 는 HANA 쪽 별칭');
+  ok(has(s.run('type cdpro'), /aliased to `cd \/usr\/sap\/S4H\/SYS\/profile'/));
+  s.api.switchServer('db1');
+  s.run('cdtrace'); eq(s.api.get('cwd'), '/usr/sap/S4H/HDB00/s4hdb01/trace');
+  ok(s.run('ls').join().includes('nameserver_s4hdb01.30001.000.trc'));
+  eq(s.run('head -1 /usr/sap/S4H/HDB00/trace/backup.log').join(), s.run('head -1 /usr/sap/S4H/HDB00/s4hdb01/trace/backup.log').join(), '예전 경로도 같은 파일로 연결');
+  s.run('cd /usr/sap/S4H/HDB00/trace'); eq(s.api.get('cwd'), '/usr/sap/S4H/HDB00/s4hdb01/trace');
+  s.run('cdpy'); ok(has(s.run('python systemReplicationStatus.py'), /overall system replication status: ACTIVE/));
+  s.run('cd /tmp'); ok(has(s.run('python systemReplicationStatus.py'), /No such file or directory/), 'python_support 밖에서는 스크립트를 찾지 못한다');
+  s.api.setHaMode(true); s.api.switchServer('db2');
+  s.run('cdtrace'); eq(s.api.get('cwd'), '/usr/sap/S4H/HDB00/s4hdb02/trace');
+});
+test('OS 점검 명령: ip · ulimit · sysctl · rpm · crontab · which', () => {
+  const s = createSim();
+  ok(has(s.run('ip a'), /inet 10\.10\.1\.51\/24 /) && has(s.run('ip r'), /^default via 10\.10\.1\.1 /));
+  eq(s.run('ulimit -n').join(), '1048576');
+  ok(has(s.run('ulimit -a'), /^open files\s+\(-n\) 1048576$/));
+  ok(has(s.run('sysctl vm.max_map_count'), /^vm\.max_map_count = \d+$/) && has(s.run('sysctl no.such'), /cannot stat/));
+  ok(has(s.run('rpm -qa | grep saptune'), /^saptune-/) && has(s.run('rpm -q nosuch'), /is not installed/));
+  ok(has(s.run('crontab -l'), /sap_trans_check\.sh/));
+  eq(s.run('which sapcontrol').join(), '/usr/sap/S4H/D00/exe/sapcontrol');
+  ok(has(s.run('which hdbsql'), /no hdbsql in/), 'AP 서버에는 hdbsql 이 없다');
+  s.api.switchServer('db1'); ok(has(s.run('ip a'), /inet 10\.10\.1\.52\/24 /));
+  eq(s.run('which HDB').join(), '/usr/sap/S4H/HDB00/HDB');
+});
+test('tp import / sappfpar 값 조회 / systemd 유닛 파일', () => {
+  const s = createSim();
+  eq(s.run('sappfpar rdisp/wp_no_dia pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01').join(), '6');
+  ok(has(s.run('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'), /^Errors detected\.+:\s+0$/));
+  ok(has(s.run('tp import S4HK900099 S4H'), /not in the buffer/));
+  s.run('tp addtobuffer S4HK900099 S4H');
+  ok(has(s.run('tp import S4HK900099 S4H client=100'), /^tp finished with return code: 0$/));
+  ok(!has(s.run('tp showbuffer S4H'), /S4HK900099/), 'import 한 요청은 버퍼에서 빠진다');
+  ok(has(s.run('cat /etc/systemd/system/SAPS4H_00.service'), /^ExecStart=\/usr\/sap\/S4H\/D00\/exe\/sapstartsrv pf=/));
+  s.api.setHaMode(true); s.api.switchServer('ap2');
+  ok(has(s.run('cat /etc/systemd/system/SAPS4H_01.service'), /^ExecStart=\/usr\/sap\/S4H\/D01\/exe\/sapstartsrv pf=.*S4H_D01_s4happ02$/), 'AP2 의 유닛은 D01');
+  eq(s.run('ls /etc/systemd/system').join().split('SAPS4H_01.service').length - 1, 1, 'AP2 에 유닛 중복 없음');
 });
 
 /* ═══ 7. 장애 주입 ═══ */
@@ -540,7 +629,7 @@ test('fault hanasvc: indexserver RED → 원인(chown) 해소 + 재기동해야 
   ok(!has(s.run('HDB info'), /\\_ hdbindexserver/) && has(s.run('HDB info'), /\\_ hdbnameserver/));
   ok(has(s.run('hdbsql -i 00 -d S4H -u SYSTEM -p x "SELECT * FROM M_DATABASES"'), /Connection refused/));
   ok(has(s.run('hdbsql -i 00 -d SYSTEMDB -u SYSTEM -p x "SELECT * FROM M_SERVICES"'), /^indexserver\s+s4hdb01\s+30003\s+NO/));
-  ok(has(s.run('grep -i denied /usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc'), /Permission denied/));
+  ok(has(s.run('grep -i denied /usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc'), /Permission denied/));
   ok(has(s.run('ls -l /hana/data/S4H/mnt00001/hdb00003.00003'), /root\s+root\s.*datavolume_0000\.dat/));
   s.api.switchServer('ap1');
   ok(has(s.run('R3trans -d'), /R3trans finished \(0012\)/), 'ABAP 은 테넌트에 접속하지 못한다');

@@ -8,9 +8,11 @@ const FS_AP={
   '/usr/sap/S4H':['D00','SYS','ASCS01'],
   '/usr/sap/S4H/D00':['work','exe','log','data'],
   '/usr/sap/S4H/D00/work':['dev_w0','dev_w1','dev_w2','dev_w3','dev_disp','dev_icm','dev_ms','dev_rfc','stderr','stdout','sapstart.log'],
-  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','msserv','sapstartsrv','R3trans'],
+  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'],
   '/usr/sap/S4H/D00/log':['sapstart.log','SLOG00.log'],
   '/usr/sap/S4H/SYS':['profile','global','exe'],
+  '/usr/sap/S4H/SYS/exe':['run'],
+  '/usr/sap/S4H/SYS/exe/run':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','igswd_mt'],
   '/usr/sap/S4H/SYS/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
   '/usr/sap/S4H/SYS/global':['security','sapcontrol.xml'],
   '/usr/sap/S4H/ASCS01':['work','exe'],
@@ -29,12 +31,14 @@ const FS_AP={
   '/var':['log','run'],
   '/var/log':['messages','secure','zypper.log','sap'],
   '/var/log/sap':['sec_audit_20260507','sec_audit_20260508'],
-  '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf','init.d'],
-  '/etc/init.d':['sapinit','sapstartsrv_S4H_00'],
+  '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf','init.d','systemd','services'],
+  '/etc/init.d':['sapinit'],
+  '/etc/systemd':['system'], '/etc/systemd/system':['SAPS4H_00.service','SAPS4H_01.service','saphostagent.service'],
   // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
   '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
-  '/usr/sap/S4H/D00/data':[], '/usr/sap/S4H/SYS/exe':[], '/usr/sap/S4H/SYS/global/security':[],
-  '/usr/sap/S4H/ASCS01/exe':[], '/usr/sap/hostctrl/exe':[], '/usr/sap/hostctrl/work':[],
+  '/usr/sap/S4H/D00/data':[], '/usr/sap/S4H/SYS/global/security':[],
+  '/usr/sap/S4H/ASCS01/exe':['msg_server','enq_server','sapstartsrv','sapcontrol'],
+  '/usr/sap/hostctrl/exe':['saphostexec','saphostctrl','sapstartsrv','saposcol','sapcontrol','host_profile','hostexecstart','SAPHOSTAGENT.SAR'], '/usr/sap/hostctrl/work':['dev_saphostexec','sapstartsrv.log','dev_coll'],
   '/usr/sap/trans/tmp':[], '/usr/sap/trans/buffer':['S4H'], '/usr/sap/trans/actlog':[],
   '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':[],
   '/sapmnt/S4H/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
@@ -138,8 +142,8 @@ s4hadm:x:1001:1000:SAP System Administrator:/home/s4hadm:/bin/bash`,
 
   '/etc/fstab':`/dev/sda1  /              ext4  defaults          1 1
 /dev/sda3  /usr/sap       xfs   defaults,noatime  0 0
-/dev/sdb1  /sapmnt        xfs   defaults,noatime  0 0
-/dev/sdb2  /usr/sap/trans xfs   defaults,noatime  0 0
+10.10.1.60:/export/sapmnt  /sapmnt        nfs4  rw,hard,vers=4.1  0 0
+10.10.1.60:/export/trans   /usr/sap/trans nfs4  rw,hard,vers=4.1  0 0
 tmpfs      /dev/shm       tmpfs size=16G          0 0`,
 
   '/home/s4hadm/.bash_profile':`# SAP environment for s4hadm
@@ -205,26 +209,26 @@ case "$1" in
     ;;
 esac`,
 
-  '/etc/init.d/sapstartsrv_S4H_00':`#!/bin/bash
-### BEGIN INIT INFO
-# Provides:       sapstartsrv_S4H_00
-# Required-Start: $network $remote_fs
-# Default-Start:  3 5
-# Default-Stop:   0 1 2 6
-# Description:    SAP Start Service for S4H Instance 00
-### END INIT INFO
+  // sapstartsrv 의 systemd 유닛 (SAP Note 3139184 — 커널 788+ 의 기본 통합 방식). 인스턴스마다 SAP<SID>_<NR>.service
+  '/etc/systemd/system/SAPS4H_00.service':`[Unit]
+Description=SAP Instance SAPS4H_00
+After=network-online.target remote-fs.target
+Wants=network-online.target
 
-SAPUSER=s4hadm
-SAPPROFILE=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01
+[Service]
+Type=simple
+Restart=no
+ExecStart=/usr/sap/S4H/D00/exe/sapstartsrv pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01
+ExecStartPost=/usr/sap/S4H/D00/exe/sapcontrol -nr 00 -function WaitforServiceStarted 120 1
+User=s4hadm
+Group=sapsys
+KillMode=none
+Slice=SAP.slice
+TasksMax=infinity
+LimitNOFILE=1048576
 
-case "$1" in
-  start)
-    su - $SAPUSER -c "sapstartsrv pf=$SAPPROFILE -D"
-    ;;
-  stop)
-    su - $SAPUSER -c "sapcontrol -nr 00 -function StopService"
-    ;;
-esac`,
+[Install]
+WantedBy=multi-user.target`,
 
   '/usr/sap/trans/log/ALOG20260508.log':`ALOG20260508 - SAP Transport System Audit Log
 ================================================
@@ -254,7 +258,7 @@ May  7 09:40:01 s4happ01 sapstartsrv: [D00] disp+work: PID 28474 DEAD - restarti
    - 메시지 서버·SAPGLOBALHOST·DB 호스트를 가리키는 줄은 AP1/DB 호스트명 유지
 ─────────────────────────────────────────── */
 function _toAp2(s){
-  return s.replace(/D00/g,'D01').replace(/s4happ01/g,'s4happ02').replace(/_S4H_00/g,'_S4H_01');
+  return s.replace(/D00/g,'D01').replace(/s4happ01/g,'s4happ02').replace(/_S4H_00/g,'_S4H_01').replace(/SAPS4H_00/g,'SAPS4H_01').replace(/-nr 00 /g,'-nr 01 ');
 }
 const _AP2_KEEP_ENTRY=/ASCS|S4H_MS_/;                         // 다른 호스트 소유 프로파일명은 그대로
 const _AP2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$|^\/usr\/sap\/trans\/|DEFAULT\.PFL$/;
@@ -262,7 +266,8 @@ const _AP2_KEEP_LINE=/mshost|msserv|SAPGLOBALHOST|dbhost/;
 const FS_AP2={}, FILES_AP2={};
 Object.entries(FS_AP).forEach(([dir,list])=>{
   if(dir.includes('ASCS01'))return;
-  FS_AP2[_toAp2(dir)]=list.filter(e=>e!=='ASCS01').map(e=>_AP2_KEEP_ENTRY.test(e)?e:_toAp2(e));
+  // ASCS01 과 그 유닛(SAPS4H_01.service)은 AP1 전용 — AP2 의 D01 유닛은 SAPS4H_00 → SAPS4H_01 치환으로 생긴다
+  FS_AP2[_toAp2(dir)]=list.filter(e=>e!=='ASCS01'&&e!=='SAPS4H_01.service').map(e=>_AP2_KEEP_ENTRY.test(e)?e:_toAp2(e));
 });
 Object.entries(FILES_AP).forEach(([path,body])=>{
   if(path.includes('ASCS01'))return;

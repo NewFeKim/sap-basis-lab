@@ -69,6 +69,7 @@ const QuizEngine={
       if(sv.db1!==undefined)db1On=sv.db1;
       if(sv.db2!==undefined)db2On=sv.db2;
       if(q.initialState.ascsOn!==undefined)ascsOn=q.initialState.ascsOn;
+      if(q.initialState.ipcLeft!==undefined)ipcLeft=q.initialState.ipcLeft;
       if(q.initialState.srRole)srRole={...srRole,...q.initialState.srRole};
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;

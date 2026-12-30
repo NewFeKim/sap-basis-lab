@@ -1,5 +1,5 @@
 /* ───────────────────────────────────────────
-   QUIZZES — 95개 시나리오 데이터 (단일 85 + HA 전용 10)
+   QUIZZES — 100개 시나리오 데이터 (단일 90 + HA 전용 10)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -161,9 +161,9 @@ const QUIZZES=[
     description:'HANA nameserver 트레이스 파일을 조회합니다.',
     initialState:{sapOn:false,dbOn:true},
     steps:[
-      {instruction:'nameserver 트레이스 파일을 열어보세요.',expect:{type:'cmd',pattern:/^(vi|cat|less|tail)\s+.*nameserver.*\.trc/i},hint:'vi /usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc',feedback:'nameserver 트레이스가 열렸습니다.'},
+      {instruction:'nameserver 트레이스 파일을 열어보세요.',expect:{type:'cmd',pattern:/^(vi|cat|less|tail)\s+.*nameserver.*\.trc/i},hint:'vi /usr/sap/S4H/HDB00/s4hdb01/trace/nameserver_s4hdb01.30001.000.trc',feedback:'nameserver 트레이스가 열렸습니다.'},
     ],
-    freeform:{description:'/usr/sap/S4H/HDB00/trace/ 아래 nameserver 트레이스 파일을 열어 내용을 확인하세요.',goalState:{},hint:'ls /usr/sap/S4H/HDB00/trace 후 해당 파일을 cat 또는 vi로 열기'},
+    freeform:{description:'/usr/sap/S4H/HDB00/s4hdb01/trace/ 아래 nameserver 트레이스 파일을 열어 내용을 확인하세요.',goalState:{},hint:'ls /usr/sap/S4H/HDB00/trace 후 해당 파일을 cat 또는 vi로 열기'},
   },
   {
     id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'db',
@@ -179,9 +179,9 @@ const QUIZZES=[
     description:'HANA 백업 로그 파일을 조회합니다.',
     initialState:{sapOn:false,dbOn:true},
     steps:[
-      {instruction:'backup.log 파일을 열어 마지막 백업 결과를 확인하세요.',expect:{type:'cmd',pattern:/^(cat|vi|less|tail)\s+.*backup\.log/i},hint:'cat /usr/sap/S4H/HDB00/trace/backup.log',feedback:'백업 로그가 열렸습니다.'},
+      {instruction:'backup.log 파일을 열어 마지막 백업 결과를 확인하세요.',expect:{type:'cmd',pattern:/^(cat|vi|less|tail)\s+.*backup\.log/i},hint:'cat /usr/sap/S4H/HDB00/s4hdb01/trace/backup.log',feedback:'백업 로그가 열렸습니다.'},
     ],
-    freeform:{description:'backup.log에서 마지막 데이터 백업의 성공/실패 여부를 확인하세요.',goalState:{},hint:'cat /usr/sap/S4H/HDB00/trace/backup.log'},
+    freeform:{description:'backup.log에서 마지막 데이터 백업의 성공/실패 여부를 확인하세요.',goalState:{},hint:'cat /usr/sap/S4H/HDB00/s4hdb01/trace/backup.log'},
   },
   {
     id:'Q019',title:'ABAPReadSyslog 시스템 로그 확인',category:'C. 파일/로그 분석',difficulty:'중급',tab:'ap',
@@ -228,9 +228,9 @@ const QUIZZES=[
     description:'sappfpar 명령어로 특정 파라미터 값을 조회합니다.',
     initialState:{sapOn:true,dbOn:true},
     steps:[
-      {instruction:'sappfpar -v rdisp/wp_no_dia로 DIA WP 개수를 조회하세요.',expect:{type:'cmd',pattern:/sappfpar\s+-v\s+rdisp\/wp_no_dia/i},hint:'sappfpar -v rdisp/wp_no_dia pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01',feedback:'DIA WP 개수가 조회되었습니다.'},
+      {instruction:'sappfpar 로 DIA Work Process 개수(rdisp/wp_no_dia)를 조회하세요. (sappfpar <파라미터> pf=<프로파일>)',expect:{type:'cmd',pattern:/^sappfpar\s+(-v\s+)?rdisp\/wp_no_dia\s+pf=\S+$/i},hint:'sappfpar rdisp/wp_no_dia pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01',feedback:'6 — 값만 출력됩니다.'},
     ],
-    freeform:{description:'sappfpar 명령어로 DIA Work Process 개수(rdisp/wp_no_dia) 파라미터 값을 조회하세요.',goalState:{},hint:'sappfpar -v rdisp/wp_no_dia pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'},
+    freeform:{description:'sappfpar 명령어로 DIA Work Process 개수(rdisp/wp_no_dia) 파라미터 값을 조회하세요.',goalState:{},hint:'sappfpar rdisp/wp_no_dia pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'},
   },
   {
     id:'Q024',title:'sappfpar check 전체 파라미터 점검',category:'D. 프로파일 파라미터',difficulty:'초급',tab:'ap',
@@ -401,7 +401,7 @@ const QUIZZES=[
     initialState:{sapOn:false,dbOn:true},
     steps:[
       {instruction:'ls /hana/backup/data 로 데이터 백업 파일을 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+(-[la]+\s+)?.*hana\/backup\/data/i},hint:'ls -l /hana/backup/data',feedback:'데이터 백업 파일 목록이 확인되었습니다.'},
-      {instruction:'backup.log 파일을 열어 마지막 백업을 확인하세요.',expect:{type:'cmd',pattern:/^(cat|vi|tail)\s+.*backup\.log/i},hint:'cat /usr/sap/S4H/HDB00/trace/backup.log',feedback:'백업 로그가 열렸습니다.'},
+      {instruction:'backup.log 파일을 열어 마지막 백업을 확인하세요.',expect:{type:'cmd',pattern:/^(cat|vi|tail)\s+.*backup\.log/i},hint:'cat /usr/sap/S4H/HDB00/s4hdb01/trace/backup.log',feedback:'백업 로그가 열렸습니다.'},
     ],
     freeform:{description:'/hana/backup 디렉토리 구조를 확인하고, 최근 완료된 백업 파일을 식별하세요.',goalState:{},hint:'ls /hana/backup/data → cat backup.log'},
   },
@@ -1024,8 +1024,8 @@ const QUIZZES=[
       {instruction:'① HANA 프로세스 상태를 확인하세요.',expect:{type:'cmd',pattern:/sapcontrol.+-function\s+GetProcessList/i},hint:'sapcontrol -nr 00 -function GetProcessList',feedback:'hdbindexserver 가 RED, Stopped, pid -1 — 기동에 실패한 서비스입니다.'},
       {instruction:'② OS 프로세스 목록에서도 확인하세요.',expect:{type:'cmd',pattern:/^HDB\s+info$/i},hint:'HDB info',feedback:'hdbindexserver 프로세스가 없습니다. 나머지 서비스는 떠 있습니다.'},
       {instruction:'③ SYSTEMDB 에 접속해 서비스 상태를 조회하세요.',expect:{type:'cmd',pattern:/hdbsql.+-d\s+SYSTEMDB.+M_SERVICES/i},hint:'hdbsql -i 00 -d SYSTEMDB -u SYSTEM -p <password> "SELECT * FROM M_SERVICES"',feedback:'indexserver 의 ACTIVE_STATUS 가 NO 입니다. SYSTEMDB 는 살아 있어 조회가 됩니다.'},
-      {instruction:'④ 데몬 트레이스에서 indexserver 재기동 시도 기록을 확인하세요.',expect:{type:'cmd',pattern:/^grep\s+.*hdbindexserver\s+\S*daemon\.trc$/},hint:'grep hdbindexserver /usr/sap/S4H/HDB00/trace/daemon.trc',feedback:'exited … status 1 이 반복되다 "too many restarts" 로 재시도를 멈췄습니다.'},
-      {instruction:'⑤ indexserver 트레이스에서 오류(e) 행을 찾으세요.',expect:{type:'cmd',pattern:/^grep\s+.*(denied|Cannot open|FATAL)\S*\s+\S*indexserver\S*\.trc$/i},hint:'grep -i denied /usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc',feedback:'데이터 볼륨 파일을 열지 못했습니다 — rc=13: Permission denied.'},
+      {instruction:'④ 데몬 트레이스에서 indexserver 재기동 시도 기록을 확인하세요.',expect:{type:'cmd',pattern:/^grep\s+.*hdbindexserver\s+\S*daemon\.trc$/},hint:'grep hdbindexserver /usr/sap/S4H/HDB00/s4hdb01/trace/daemon.trc',feedback:'exited … status 1 이 반복되다 "too many restarts" 로 재시도를 멈췄습니다.'},
+      {instruction:'⑤ indexserver 트레이스에서 오류(e) 행을 찾으세요.',expect:{type:'cmd',pattern:/^grep\s+.*(denied|Cannot open|FATAL)\S*\s+\S*indexserver\S*\.trc$/i},hint:'grep -i denied /usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc',feedback:'데이터 볼륨 파일을 열지 못했습니다 — rc=13: Permission denied.'},
       {instruction:'⑥ 그 파일의 소유자를 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+-\w*l\w*\s+\/hana\/data\/S4H\/mnt00001\/hdb00003\.00003\/?$/},hint:'ls -l /hana/data/S4H/mnt00001/hdb00003.00003',feedback:'datavolume_0000.dat 의 소유자가 root 입니다 — s4hadm 이 열 수 없습니다. (복구는 F007)'},
     ],
     freeform:{description:'HANA 인스턴스는 기동돼 있지만 테넌트 DB(S4H)가 서비스되지 않습니다.\nGetProcessList · HDB info · M_SERVICES · 트레이스로 실패한 서비스와 원인을 찾으세요.',goalState:{},hint:'GetProcessList (RED) → HDB info → hdbsql -d SYSTEMDB … M_SERVICES → grep hdbindexserver daemon.trc → grep -i denied indexserver_*.trc → ls -l 데이터 볼륨'},
@@ -1065,6 +1065,77 @@ const QUIZZES=[
     freeform:{description:'sapcontrol 이 NIECONN_REFUSED 로 실패합니다.\n인스턴스 프로세스가 살아 있는지 확인하고, sapstartsrv 를 복구해 sapcontrol 이 다시 응답하게 하세요.',goalState:{'fault.startsrvDown':false},hint:'ps -ef | grep -c dw.sap → ps -ef | grep sapstartsrv → systemctl status SAPS4H_00 → sapcontrol -nr 00 -function StartService S4H'},
     explain:'NIECONN_REFUSED 는 "인스턴스가 죽었다"가 아니라 "sapstartsrv 에 접속하지 못했다"는 뜻입니다. sapstartsrv 는 인스턴스를 감시·제어하는 별도 프로세스라서, 이것만 죽으면 업무는 계속되지만 sapcontrol·SAP MC·모니터링이 모두 눈이 멉니다.\nps 로 실제 프로세스를 먼저 확인하면 불필요한 재기동을 피할 수 있습니다. 복구는 StartService <SID>(<sid>adm) 또는 systemctl start SAP<SID>_<NR>(root)입니다.',
   },
+  // ── S. Host Agent / OS 점검 ──────────────────────────
+  {
+    id:'S001',title:'SAP Host Agent 상태 확인',category:'S. Host Agent/OS 점검',difficulty:'초급',tab:'ap',
+    description:'SAP 인스턴스와 별개로 호스트마다 떠 있는 SAP Host Agent 를 확인합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① Host Agent 의 실행 파일이 PATH 에 있는지 확인하세요. (없다는 오류가 나옵니다)',expect:{type:'cmd',pattern:/^which\s+saphostexec$/},hint:'which saphostexec',feedback:'PATH 에 없습니다 — Host Agent 도구는 /usr/sap/hostctrl/exe 에 있어 전체 경로로 실행합니다.'},
+      {instruction:'② 전체 경로로 Host Agent 상태를 확인하세요.',expect:{type:'cmd',pattern:/^\/usr\/sap\/hostctrl\/exe\/saphostexec\s+-status$/},hint:'/usr/sap/hostctrl/exe/saphostexec -status',feedback:'saphostexec · sapstartsrv · saposcol 세 프로세스가 running 입니다.'},
+      {instruction:'③ Host Agent 가 알고 있는 이 호스트의 SAP 인스턴스를 조회하세요.',expect:{type:'cmd',pattern:/^\/usr\/sap\/hostctrl\/exe\/saphostctrl\s+-function\s+ListInstances$/},hint:'/usr/sap/hostctrl/exe/saphostctrl -function ListInstances',feedback:'S4H 의 인스턴스 00(D00)과 01(ASCS01)이 나옵니다.'},
+      {instruction:'④ systemd 에서 Host Agent 유닛 상태를 확인하세요.',expect:{type:'cmd',pattern:/^systemctl\s+status\s+saphostagent(\.service)?$/},hint:'systemctl status saphostagent',feedback:'saphostagent.service 가 active (running) 입니다.'},
+    ],
+    freeform:{description:'SAP Host Agent 가 정상인지 확인하세요.\n/usr/sap/hostctrl/exe/saphostexec -status, saphostctrl -function ListInstances, systemctl status saphostagent',goalState:{},hint:'/usr/sap/hostctrl/exe/saphostexec -status → /usr/sap/hostctrl/exe/saphostctrl -function ListInstances → systemctl status saphostagent'},
+    explain:'SAP Host Agent 는 SAP 인스턴스와 무관하게 호스트당 하나씩 root 권한으로 떠 있으며, OS 수집기(saposcol)와 인스턴스·DB 검색, 원격 관리(SAP LaMa, SUM, Solution Manager)의 창구 역할을 합니다.\n인스턴스가 모두 내려가 있어도 Host Agent 는 살아 있어야 하고, 실행 파일은 <sid>adm 의 PATH 밖(/usr/sap/hostctrl/exe)에 있습니다.',
+  },
+  {
+    id:'S002',title:'파일시스템 마운트 점검 (로컬 / NFS)',category:'S. Host Agent/OS 점검',difficulty:'중급',tab:'ap',
+    description:'SAP 디렉터리가 어떤 장치·공유에 올라가 있는지 확인합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① NFS 로 마운트된 파일시스템을 찾으세요.',expect:{type:'cmd',pattern:/^mount\s*\|\s*grep\s+nfs4?$/},hint:'mount | grep nfs',feedback:'/sapmnt 와 /usr/sap/trans 가 NFS(공유)입니다.'},
+      {instruction:'② 전송 디렉터리가 속한 파일시스템의 사용량을 확인하세요.',expect:{type:'cmd',pattern:/^df\s+-h\s+\/usr\/sap\/trans\/?$/},hint:'df -h /usr/sap/trans',feedback:'NFS 공유 10.10.1.60:/export/trans 의 사용량입니다.'},
+      {instruction:'③ 로컬 디스크의 파티션 구성을 확인하세요.',expect:{type:'cmd',pattern:/^lsblk$/},hint:'lsblk',feedback:'/usr/sap 는 로컬 파티션(sda3)입니다. NFS 는 블록 장치가 아니라 여기에 나오지 않습니다.'},
+      {instruction:'④ 부팅 시 마운트 설정을 확인하세요.',expect:{type:'cmd',pattern:/^cat\s+\/etc\/fstab$/},hint:'cat /etc/fstab',feedback:'/sapmnt·/usr/sap/trans 는 nfs4, /usr/sap 는 xfs 로 정의돼 있습니다.'},
+    ],
+    freeform:{description:'SAP 관련 파일시스템이 로컬인지 NFS 인지, 사용량은 얼마인지 확인하세요.\nmount, df -h <경로>, lsblk, /etc/fstab',goalState:{},hint:'mount | grep nfs → df -h /usr/sap/trans → lsblk → cat /etc/fstab'},
+    explain:'/sapmnt(프로파일·실행 파일·global)와 /usr/sap/trans(전송)는 여러 애플리케이션 서버가 함께 쓰므로 NFS 공유로 두고, 인스턴스 work 디렉터리가 있는 /usr/sap/<SID> 는 로컬 디스크에 둡니다.\nNFS 서버가 끊기면 프로파일을 읽지 못해 기동이 안 되거나 전송이 멈추므로, 장애 시 "어떤 경로가 공유인가"를 바로 답할 수 있어야 합니다.',
+  },
+  {
+    id:'S003',title:'OS 자원 한도와 커널 파라미터 점검',category:'S. Host Agent/OS 점검',difficulty:'중급',tab:'ap',
+    description:'SAP 설치 요건으로 자주 확인하는 사용자 한도와 커널 파라미터를 조회합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① <sid>adm 이 열 수 있는 파일 수 한도를 확인하세요.',expect:{type:'cmd',pattern:/^ulimit\s+-n$/},hint:'ulimit -n',feedback:'1048576 — SAP 권장값입니다.'},
+      {instruction:'② 전체 한도를 한 번에 확인하세요.',expect:{type:'cmd',pattern:/^ulimit\s+-a$/},hint:'ulimit -a',feedback:'core file size, max user processes 등 전체 한도가 표시됩니다.'},
+      {instruction:'③ 프로세스가 가질 수 있는 메모리 매핑 수를 확인하세요.',expect:{type:'cmd',pattern:/^sysctl\s+vm\.max_map_count$/},hint:'sysctl vm.max_map_count',feedback:'vm.max_map_count = 2147483647.'},
+      {instruction:'④ 세마포어 설정을 확인하세요.',expect:{type:'cmd',pattern:/^sysctl\s+kernel\.sem$/},hint:'sysctl kernel.sem',feedback:'kernel.sem 의 네 값은 SEMMSL SEMMNS SEMOPM SEMMNI 입니다.'},
+      {instruction:'⑤ 이 값들을 맞춰 주는 SAP 튜닝 패키지가 설치돼 있는지 확인하세요.',expect:{type:'cmd',pattern:/^rpm\s+-qa\s*\|\s*grep\s+sap\w*$/},hint:'rpm -qa | grep sap',feedback:'saptune 과 sapconf 가 설치돼 있습니다.'},
+    ],
+    freeform:{description:'SAP 요건과 관련된 OS 한도·커널 파라미터를 점검하세요.\nulimit -n / -a, sysctl vm.max_map_count, sysctl kernel.sem, rpm -qa | grep sap',goalState:{},hint:'ulimit -n → ulimit -a → sysctl vm.max_map_count → sysctl kernel.sem → rpm -qa | grep sap'},
+    explain:'SAP 커널과 HANA 는 많은 파일·공유 메모리·메모리 매핑을 쓰기 때문에 OS 기본값으로는 부족합니다. SLES 에서는 saptune(또는 sapconf)이 SAP Note 기준값을 적용합니다.\n값은 시스템 크기와 Note 개정에 따라 달라지므로, 여기 숫자를 외우기보다 "어디서 확인하고 무엇이 맞춰 주는지"를 익히는 것이 목적입니다.',
+  },
+  {
+    id:'S004',title:'남은 공유 메모리 정리 (cleanipc)',category:'S. Host Agent/OS 점검',difficulty:'고급',tab:'ap',
+    description:'인스턴스가 비정상 종료한 뒤 기동이 되지 않습니다. 남아 있는 IPC 자원을 확인하고 정리합니다.',
+    initialState:{sapOn:false,dbOn:true,ipcLeft:true},
+    steps:[
+      {instruction:'① 인스턴스 프로세스가 정말 없는지 세어 보세요.',expect:{type:'cmd',pattern:/^ps\s+(-ef|aux)\s*\|\s*grep\s+-c\s+dw\.sap$/},hint:'ps -ef | grep -c dw.sap',feedback:'0 — 인스턴스는 정지 상태입니다.'},
+      {instruction:'② 그런데 s4hadm 의 공유 메모리가 남아 있는지 확인하세요.',expect:{type:'cmd',pattern:/^ipcs\s+-m$/},hint:'ipcs -m',feedback:'s4hadm 소유 세그먼트가 nattch 0 으로 남아 있습니다 — 주인 없는 공유 메모리입니다.'},
+      {instruction:'③ 인스턴스 00 이 남긴 IPC 자원 수를 확인하세요.',expect:{type:'cmd',pattern:/^cleanipc\s+00(\s+show)?$/},hint:'cleanipc 00 show',feedback:'IPC 자원이 남아 있습니다.'},
+      {instruction:'④ 남은 IPC 자원을 제거하세요. (인스턴스가 정지 상태일 때만!)',expect:{type:'cmd',pattern:/^cleanipc\s+00\s+remove$/},hint:'cleanipc 00 remove',feedback:'제거되었습니다.'},
+      {instruction:'⑤ 정리가 반영됐는지 확인됩니다.',expect:{type:'state',key:'ipcLeft',value:false},hint:'cleanipc 00 remove 가 성공하면 자동으로 넘어갑니다.',feedback:'남은 IPC 자원이 없습니다.'},
+      {instruction:'⑥ 인스턴스를 기동하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start(Wait|System)?(\s|$)/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 요청이 접수되었습니다.'},
+      {instruction:'⑦ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'잠시 후 자동으로 넘어갑니다.',feedback:'인스턴스가 기동되었습니다.'},
+    ],
+    freeform:{description:'인스턴스(D00)가 비정상 종료한 뒤 기동되지 않습니다.\nipcs -m 으로 남은 공유 메모리를 확인하고, cleanipc 로 정리한 뒤 인스턴스를 기동하세요.',goalState:{sapOn:true,ipcLeft:false},hint:'ipcs -m → cleanipc 00 show → cleanipc 00 remove → sapcontrol -nr 00 -function Start'},
+    explain:'인스턴스가 정상 종료하면 공유 메모리·세마포어를 스스로 지우지만, 강제 종료(kill -9, 크래시)되면 남을 수 있고 다음 기동을 막습니다. SAP 인스턴스의 키는 10000 + 인스턴스번호×100 + 번호 규칙이라 ipcs 에서 구분할 수 있습니다.\ncleanipc 는 반드시 인스턴스가 완전히 정지한 뒤에만 씁니다 — 실행 중인 인스턴스에 쓰면 그 자리에서 죽습니다. 출력 형식은 시뮬레이터가 요약한 것입니다.',
+  },
+  {
+    id:'S005',title:'네트워크 구성 점검 (ip · 라우팅 · 이름 해석)',category:'S. Host Agent/OS 점검',difficulty:'초급',tab:'ap',
+    description:'서버의 IP·기본 경로·호스트 이름 해석을 확인하고 DB 서버까지의 연결을 시험합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① 이 서버의 IP 주소를 확인하세요.',expect:{type:'cmd',pattern:/^ip\s+(-4\s+)?a(ddr(ess)?)?$/},hint:'ip a',feedback:'eth0 에 10.10.1.51/24 가 할당돼 있습니다.'},
+      {instruction:'② 기본 게이트웨이를 확인하세요.',expect:{type:'cmd',pattern:/^ip\s+r(oute)?$/},hint:'ip r',feedback:'default via 10.10.1.1 — 같은 대역(10.10.1.0/24)은 직접 통신합니다.'},
+      {instruction:'③ DB 서버 이름이 어떤 IP 로 해석되는지 hosts 파일에서 찾으세요.',expect:{type:'cmd',pattern:/^grep\s+s4hdb01\s+\/etc\/hosts$/},hint:'grep s4hdb01 /etc/hosts',feedback:'s4hdb01 = 10.10.1.52 입니다.'},
+      {instruction:'④ DB 서버까지 도달하는지 확인하세요.',expect:{type:'cmd',pattern:/^ping\s+(-c\s*\d+\s+)?s4hdb01(\.corp\.com)?$/},hint:'ping -c 3 s4hdb01',feedback:'응답이 옵니다 — 네트워크 도달성은 정상입니다.'},
+      {instruction:'⑤ DB 의 SQL 포트가 열려 있는지 확인하세요.',expect:{type:'cmd',pattern:/^telnet\s+s4hdb01(\.corp\.com)?\s+30015$/},hint:'telnet s4hdb01 30015',feedback:'Connected — 포트까지 열려 있습니다.'},
+    ],
+    freeform:{description:'AP 서버의 네트워크 구성을 확인하고 DB 서버(s4hdb01)의 SQL 포트 30015 까지 연결되는지 점검하세요.',goalState:{},hint:'ip a → ip r → grep s4hdb01 /etc/hosts → ping -c 3 s4hdb01 → telnet s4hdb01 30015'},
+    explain:'연결 문제는 아래 계층부터 확인합니다: 내 IP·경로(ip a, ip r) → 이름 해석(/etc/hosts, DNS) → 도달성(ping) → 포트(telnet). ping 이 돼도 포트가 닫혀 있으면 서비스는 안 되고, 반대로 ping 이 막혀 있어도 포트는 열려 있을 수 있습니다.\nSAP 은 호스트 이름으로 통신하므로 /etc/hosts 와 DNS 의 내용이 서버마다 일치하는지가 특히 중요합니다.',
+  },
 ];
 
 /* ───────────────────────────────────────────
@@ -1088,5 +1159,6 @@ const QUIZ_CAT_EXPLAIN={
   'O. 시스템 정보':'커널 릴리스·패치 레벨(disp+work -version), OS 버전(uname), 호스트 정보는 SAP 지원 요청이나 Note 적용 가능 여부 판단에 가장 먼저 필요한 정보입니다.',
   'P. 종합 시나리오':'실무 점검은 한 명령으로 끝나지 않습니다. 인스턴스 상태 → 프로세스 → 로그 → OS 자원 → DB 순으로 범위를 넓혀 가며, 정상일 때의 모습을 알고 있어야 이상을 알아볼 수 있습니다.',
   'Q. HA 이중화':'HANA System Replication 에서 Secondary 는 로그를 받아 재생만 하며(읽기 허용 구성이 아니면) SQL 접속을 받지 않습니다.\n장애 시 Secondary 에서 테이크오버하고, 복구된 옛 Primary 는 sr_register 로 Secondary 로 다시 등록합니다.',
+  'S. Host Agent/OS 점검':'SAP 은 OS 위에서 돌아가므로 Host Agent·파일시스템·커널 파라미터·네트워크 같은 기반이 어긋나면 SAP 쪽 증상으로 나타납니다. 평소의 정상값을 알아 두는 것이 점검의 시작입니다.',
   'R. 장애 대응':'장애 대응은 증상 확인 → 범위 좁히기(SAP 인가, DB 인가, OS 인가) → 원인 제거 → 복구 확인 순서로 진행합니다. 트레이스에서 시각과 프로세스 번호를 맞춰 보는 것이 핵심입니다.',
 };

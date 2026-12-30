@@ -5,11 +5,17 @@ const FS_DB={
   '/':['usr','hana','home','root','etc','var','tmp','proc','dev'],
   '/usr':['sap','bin','local','lib'],
   '/usr/sap':[SID,'hostctrl'],
+  '/usr/sap/hostctrl/exe':['saphostexec','saphostctrl','sapstartsrv','saposcol','sapcontrol','host_profile','hostexecstart','SAPHOSTAGENT.SAR'], '/usr/sap/hostctrl/work':['dev_saphostexec','sapstartsrv.log','dev_coll'],
   '/usr/sap/S4H':['HDB00','SYS'],
-  '/usr/sap/S4H/HDB00':['exe','work','trace','backup'],
-  '/usr/sap/S4H/HDB00/exe':['hdbdaemon','hdbsql','hdbcons','hdbbackupdiag','hdbbackupcheck','hdbuserstore','sapstartsrv'],
+  // 실제 HANA 인스턴스 디렉터리 구조: 트레이스·ini 는 /usr/sap/<SID>/HDB<NR>/<호스트>/ 아래에 있다.
+  //   (예전 시뮬레이터 경로 /usr/sap/S4H/HDB00/trace 는 rp() 가 이 경로로 연결해 준다 — 04-core.js aliasPath)
+  '/usr/sap/S4H/HDB00':['exe','work','s4hdb01','backup','HDB','HDBSettings.sh','hdbenv.sh'],
+  '/usr/sap/S4H/HDB00/s4hdb01':['trace','daemon.ini','sapprofile.ini','lock','log','tmp','wdisp'],
+  '/usr/sap/S4H/HDB00/s4hdb01/lock':[], '/usr/sap/S4H/HDB00/s4hdb01/log':[], '/usr/sap/S4H/HDB00/s4hdb01/tmp':[], '/usr/sap/S4H/HDB00/s4hdb01/wdisp':[],
+  '/usr/sap/S4H/HDB00/exe/python_support':['systemReplicationStatus.py','landscapeHostConfiguration.py','getTakeoverRecommendation.py','hdbsettings.py'],
+  '/usr/sap/S4H/HDB00/exe':['hdbdaemon','hdbnameserver','hdbindexserver','hdbcompileserver','hdbpreprocessor','hdbwebdispatcher','hdbsql','hdbnsutil','hdbcons','hdbbackupdiag','hdbbackupcheck','hdbuserstore','sapstartsrv','sapcontrol','python_support'],
   '/usr/sap/S4H/HDB00/work':[],
-  '/usr/sap/S4H/HDB00/trace':['alert_s4hdb01.trc','nameserver_s4hdb01.30001.000.trc','indexserver_s4hdb01.30003.000.trc','backup.log','daemon.trc'],
+  '/usr/sap/S4H/HDB00/s4hdb01/trace':['alert_s4hdb01.trc','nameserver_s4hdb01.30001.000.trc','indexserver_s4hdb01.30003.000.trc','backup.log','daemon.trc'],
   '/usr/sap/S4H/HDB00/backup':['data','log'],
   '/usr/sap/S4H/SYS':['global','profile'],
   '/usr/sap/S4H/SYS/profile':['S4H_HDB00_s4hdb01'],
@@ -46,7 +52,7 @@ const FS_DB={
   '/tmp':['hsperfdata_s4hadm'],
   // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
   '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
-  '/usr/sap/hostctrl':[], '/usr/sap/S4H/HDB00/backup/data':[], '/usr/sap/S4H/HDB00/backup/log':[],
+  '/usr/sap/hostctrl':['exe','work'], '/usr/sap/S4H/HDB00/backup/data':[], '/usr/sap/S4H/HDB00/backup/log':[],
   '/usr/sap/S4H/SYS/global':[], '/hana/shared/S4H/HDB00/exe':[], '/hana/shared/S4H/HDB00/work':[],
   '/etc/sysconfig':[], '/tmp/hsperfdata_s4hadm':[],
 };
@@ -55,25 +61,25 @@ const FS_DB={
    DB 서버 파일 내용
 ─────────────────────────────────────────── */
 const FILES_DB={
-  '/usr/sap/S4H/HDB00/trace/alert_s4hdb01.trc':`[34765]{-1}[-1/-1] 2026-05-08 09:14:01.000000 i Alert       MemoryManager.cc(00234) : Memory usage normal: 48231 MB / 65536 MB (73%)
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/alert_s4hdb01.trc':`[34765]{-1}[-1/-1] 2026-05-08 09:14:01.000000 i Alert       MemoryManager.cc(00234) : Memory usage normal: 48231 MB / 65536 MB (73%)
 [34765]{-1}[-1/-1] 2026-05-08 09:14:05.000000 i Alert       DiskManager.cc(00156) : Disk usage normal: /hana/data 24%
 [34765]{-1}[-1/-1] 2026-05-08 09:20:00.000000 w Alert       MemoryManager.cc(00412) : Memory usage high: 58000 MB / 65536 MB (88%)
 [34765]{-1}[-1/-1] 2026-05-08 09:20:01.000000 w Alert       WorkloadManager.cc(00312) : High memory alert triggered (threshold: 85%)
 [34765]{-1}[-1/-1] 2026-05-08 09:35:00.000000 i Alert       MemoryManager.cc(00234) : Memory usage normal: 48500 MB / 65536 MB (74%)`,
 
-  '/usr/sap/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc':`[34765]{-1}[-1/-1] 2026-05-08 09:14:01.123456 i nameserver     SQLMDA.cc(00434) : Starting nameserver
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/nameserver_s4hdb01.30001.000.trc':`[34765]{-1}[-1/-1] 2026-05-08 09:14:01.123456 i nameserver     SQLMDA.cc(00434) : Starting nameserver
 [34765]{-1}[-1/-1] 2026-05-08 09:14:01.234567 i nameserver     MasterNameServer.cc(00234) : Initializing nameserver
 [34765]{-1}[-1/-1] 2026-05-08 09:14:02.345678 i nameserver     Catalog.cc(00123) : Loading catalog
 [34765]{-1}[-1/-1] 2026-05-08 09:14:03.456789 i nameserver     MasterNameServer.cc(00456) : Nameserver started, topology loaded
 [34765]{-1}[-1/-1] 2026-05-08 09:14:03.567890 i nameserver     NameServer.cc(00789) : System is ready`,
 
-  '/usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc':`[34890]{-1}[-1/-1] 2026-05-08 09:14:05.123456 i indexserver    Startup.cc(00234) : Starting indexserver
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc':`[34890]{-1}[-1/-1] 2026-05-08 09:14:05.123456 i indexserver    Startup.cc(00234) : Starting indexserver
 [34890]{-1}[-1/-1] 2026-05-08 09:14:05.234567 i indexserver    AttributeEngine.cc(00456) : Loading column store
 [34890]{-1}[-1/-1] 2026-05-08 09:14:08.345678 i indexserver    Startup.cc(00789) : Column store loaded (3.2 GB)
 [34890]{-1}[-1/-1] 2026-05-08 09:14:09.456789 i indexserver    RowEngine.cc(00234) : Loading row store
 [34890]{-1}[-1/-1] 2026-05-08 09:14:10.567890 i indexserver    Startup.cc(01023) : Indexserver ready, port 30003`,
 
-  '/usr/sap/S4H/HDB00/trace/backup.log':`2026-05-07 02:00:00.000000 +0000  INFO    BACKINT  Starting COMPLETE DATA BACKUP
+  '/usr/sap/S4H/HDB00/s4hdb01/trace/backup.log':`2026-05-07 02:00:00.000000 +0000  INFO    BACKINT  Starting COMPLETE DATA BACKUP
 2026-05-07 02:00:03.123456 +0000  INFO    BACKINT  Backup ID: COMPLETE_DATA_BACKUP_databackup_0_1
 2026-05-07 02:00:03.234567 +0000  INFO    BACKINT  Backing up volume 1 (DATA)
 2026-05-07 04:12:44.345678 +0000  INFO    BACKINT  Volume 1 backup complete (48.3 GB)

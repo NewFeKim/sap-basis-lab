@@ -423,7 +423,7 @@ const CMD_DOC={
   chmod:['chmod <모드> <파일>','권한 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   chown:['chown <소유자[:그룹]> <파일>','소유자 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   du:['du -sh <경로> | du -h --max-depth=1 <경로>','디렉터리 사용량'],
-  df:['df -h','파일시스템별 사용량'],
+  df:['df -h [경로]','파일시스템별 사용량 (경로를 주면 그 경로가 속한 파일시스템만)'],
   free:['free -m','메모리/스왑 사용량 (MB)'],
   top:['top','CPU/메모리 상위 프로세스 (스냅샷 1회)'],
   vmstat:['vmstat','CPU·메모리·스왑·I/O 요약'],
@@ -458,7 +458,7 @@ const CMD_DOC={
   sm50:['sm50','Work Process 개요 (시뮬레이터 전용 단축 명령)'],
   R3trans:['R3trans -d','DB 접속 테스트 — 결과는 trans.log, 종료 코드 0000 이 정상'],
   lgtst:['lgtst -H <메시지서버 호스트> -S <서비스>','메시지 서버의 로그온 그룹/인스턴스 조회'],
-  sappfpar:['sappfpar <파라미터> pf=<프로파일> | sappfpar check pf=<프로파일>','프로파일 파라미터 조회/검사'],
+  sappfpar:['sappfpar <파라미터> pf=<프로파일> | sappfpar check pf=<프로파일> | sappfpar all pf=<프로파일>','프로파일 파라미터 조회(값만 출력) / 검사·메모리 요구량 / 전체 목록'],
   saposcol:['saposcol -s|-v|-l|-k|-d|-m|-o','OS Collector (SAP Host Agent 소속) 상태·버전·시작·정지'],
   'disp+work':['disp+work -version | -V','SAP 커널 버전/패치 레벨'],
   tp:['tp showbuffer <SID> | addtobuffer <요청> <SID> | import <요청> <SID> client=<nnn> | importall <SID> | count <SID> | connect <SID>','전송 제어 프로그램'],
@@ -471,6 +471,28 @@ const CMD_DOC={
   hdbbackupcheck:['hdbbackupcheck <백업 파일 접두>','백업 파일 무결성 검사'],
   'HDBSettings.sh':['HDBSettings.sh systemReplicationStatus.py | landscapeHostConfiguration.py','HANA 환경을 설정한 뒤 Python 지원 스크립트 실행 — 복제 상태(종료 코드 15=ACTIVE)·호스트 구성 확인'],
   python:['python <스크립트.py>','cdpy(python_support) 디렉터리에서 systemReplicationStatus.py / landscapeHostConfiguration.py 실행'],
+  saphostexec:['/usr/sap/hostctrl/exe/saphostexec -status | -version | -restart','SAP Host Agent 상태/버전/재시작 (PATH 에 없으므로 전체 경로로 실행, -restart 는 root)'],
+  saphostctrl:['/usr/sap/hostctrl/exe/saphostctrl -function ListInstances | ListDatabases | GetDatabaseStatus -dbname <DB> -dbtype hdb','Host Agent 를 통한 인스턴스·DB 조회'],
+  ipcs:['ipcs [-m|-s|-q]','공유 메모리·세마포어·메시지 큐 목록 — SAP 인스턴스의 키는 10000+NR*100+번호'],
+  cleanipc:['cleanipc <NR> [show|remove]','정지한 인스턴스가 남긴 IPC 자원 확인/제거 (실행 중인 인스턴스에는 절대 금지)'],
+  mount:['mount','현재 마운트 목록 (NFS 여부 확인: mount | grep nfs)'],
+  lsblk:['lsblk','블록 장치·파티션·마운트 지점'],
+  ip:['ip a | ip r | ip link','네트워크 인터페이스 주소 / 라우팅 테이블 / 링크 상태'],
+  ulimit:['ulimit -a | ulimit -n','셸의 자원 한도 (SAP 권장: open files 1048576)'],
+  sysctl:['sysctl <변수> | sysctl -a','커널 파라미터 조회 (kernel.sem, vm.max_map_count …)'],
+  crontab:['crontab -l','현재 사용자의 예약 작업 목록'],
+  rpm:['rpm -qa [| grep <이름>] | rpm -q <패키지>','설치된 패키지 조회'],
+  which:['which <명령>','명령의 실행 파일 경로 (PATH 에 없으면 오류)'],
+  type:['type <명령>','명령의 종류 (별칭 / 셸 내장 / 실행 파일)'],
+  alias:['alias','정의된 별칭 목록 (cdexe, cdpro …)'],
+  cdexe:['cdexe','실행 파일 디렉터리로 이동 (AP: SYS/exe/run, DB: HDB00/exe)'],
+  cdpro:['cdpro','프로파일 디렉터리로 이동 (/usr/sap/<SID>/SYS/profile)'],
+  cdglo:['cdglo','global 디렉터리로 이동'],
+  cdD:['cdD','ABAP 인스턴스 디렉터리로 이동 (/usr/sap/<SID>/D<NR>)'],
+  cdhdb:['cdhdb','HANA 인스턴스 디렉터리로 이동 (/usr/sap/<SID>/HDB<NR>)'],
+  cdtrace:['cdtrace','HANA 트레이스 디렉터리로 이동 (/usr/sap/<SID>/HDB<NR>/<host>/trace)'],
+  cdcoc:['cdcoc','HANA 사용자 설정 디렉터리로 이동 (…/global/hdb/custom/config)'],
+  cdpy:['cdpy','HANA Python 지원 스크립트 디렉터리로 이동 (…/exe/python_support)'],
   fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
   which:['which <명령>','명령의 실행 파일 경로'],
@@ -528,7 +550,9 @@ function runOneRaw(text,input){
   const main=segs[0],filters=segs.slice(1);
 
   // 경로로 실행: /usr/sap/hostctrl/exe/saphostexec -status · ./sapcontrol …  (파일이 실제로 있을 때만)
+  let viaPath=false;
   if(main.cmd.includes('/')){
+    viaPath=true;
     const base=main.cmd.split('/').pop();
     if(FS[rp(main.cmd)]){ap(`bash: ${main.cmd}: Is a directory`,'er');return 126;}
     if(!isFile(rp(main.cmd))){ap(`bash: ${main.cmd}: No such file or directory`,'er');return 127;}
@@ -536,6 +560,12 @@ function runOneRaw(text,input){
     main.cmd=base;
   }
 
+  // Host Agent 도구는 <sid>adm 의 PATH 에 없다 — 전체 경로(또는 ./)로 실행해야 한다
+  if(!viaPath&&(main.cmd==='saphostexec'||main.cmd==='saphostctrl')){
+    ap(`bash: ${main.cmd}: command not found`,'er');
+    ap(`(SAP Host Agent 도구는 PATH 에 없습니다 — /usr/sap/hostctrl/exe/${main.cmd} 로 실행하세요)`,'mu');
+    return 127;
+  }
   if(!hasCmd(main.cmd)){
     ap(`bash: ${main.cmd}: command not found`,'er');
     ap("힌트: 'help' 를 입력하면 사용 가능한 명령어 목록을 볼 수 있습니다.",'mu');
