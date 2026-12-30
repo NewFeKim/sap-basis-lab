@@ -301,7 +301,7 @@ docs/scenarios/<시나리오명>.md      ← 퀴즈 시나리오 명세
 | `js/02-data-ap.js` | `FS_AP` / `FILES_AP` (AP 서버 가상 파일시스템·파일 내용) |
 | `js/03-data-db.js` | `FS_DB` / `FILES_DB` (DB 서버) |
 | `js/04-core.js` | 출력(`ap`/`apl`), 경로(`rp`/`isFile`), 서버 전환, 상태 변경(`setSapState`…`setFault`, `_stateChanged`), `simState`, `LOG_OVERLAYS`, 페이저, `FILE_META`, `doGrep`/`doTail`/`doFind`/`doVi`, `WP_DATA`/`wpTable`, `HDB_PROCS`, `mountTable`, `getListeners`, 이동 별칭·`cmdPath` |
-| `js/05-commands.js` | `CMDS{}` 명령어 핸들러 테이블 (90개) + `hdbStart`, `FAULT_CMDS` |
+| `js/05-commands.js` | `CMDS{}` 명령어 핸들러 테이블 (95개) + `hdbStart`, `FAULT_CMDS` |
 | `js/06-quiz-engine.js` | `QuizStorage` / `QuizEngine` / `QuizUI` |
 | `js/07-quizzes-data.js` | `QUIZZES[]` 100개 정의 + `QUIZ_CAT_EXPLAIN`(카테고리 공통 완료 해설) |
 | `js/08-runtime.js` | `rc()` 진입점(명령 연결 → `runOne`), 파이프/리다이렉션 파싱, 필터(`cutRun`/`sedRun`/`awkRun`), `CMD_DOC`, 키보드 이벤트, 초기 배너 |

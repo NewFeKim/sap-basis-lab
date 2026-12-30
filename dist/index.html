@@ -6590,6 +6590,7 @@ function runOneRaw(text,input){
   else if(usePager)showPager(lines.map(l=>l.text));
   else lines.forEach(l=>ap(l.text,l.cls));
   quizHook();
+  if(filters.length)_cmdRc=null;   // 파이프라인의 종료 상태는 마지막 명령(필터)의 것 — 앞 명령이 setRc() 로 정한 값은 버린다
   // grep 이 마지막 필터면 일치 행이 없을 때 1 (bash 와 동일) — 그 외에는 오류 출력 여부
   const lastF=filters[filters.length-1];
   if(lastF&&/^e?grep$/.test(lastF.cmd)&&!lastF.args.some(x=>/^-[a-zA-Z]*c/.test(x))&&!lines.length)return 1;

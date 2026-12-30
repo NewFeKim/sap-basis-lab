@@ -13,7 +13,7 @@
 | **작업 브랜치** | `feat/faults-takeover-shell-a11y` — `fix/terminal-parsing-ha-state` 위에 쌓음. 둘 다 main 미병합 · 로컬 커밋 · **푸시 전** |
 | **최신 작업** | 개발 묶음 6종 완료 (셸·접근성·장애 주입·HSR 테이크오버·Host Agent/OS 명령·콘텐츠 검수) — 2026-12-31 |
 | **갱신 날짜** | 2026-12-31 |
-| **규모** | 명령 90개 · 퀴즈 100개(단일 90 + HA 전용 10 · 초급 51 / 중급 28 / 고급 21) |
+| **규모** | 명령 95개 · 퀴즈 100개(단일 90 + HA 전용 10 · 초급 51 / 중급 28 / 고급 21) |
 | **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist, 기대값 100) · behavior-test 60/60 · 브라우저 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
 

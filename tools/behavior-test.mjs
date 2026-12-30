@@ -178,6 +178,7 @@ test('명령 연결 ; && || 와 $?', () => {
   s.run('nosuchcmd'); eq(s.run('echo $?').join(), '127');
   s.run('pwd'); eq(s.run('echo $?').join(), '0');
   s.run('ps -ef | grep zzzzzz'); eq(s.run('echo $?').join(), '1', 'grep 불일치는 1');
+  s.run('sapcontrol -nr 00 -function GetProcessList | grep disp'); eq(s.run('echo $?').join(), '0', '파이프라인의 종료 상태는 마지막 필터의 것 (sapcontrol 의 3 이 아님)');
   eq(s.run('echo "a;b" ; echo c').join('|'), 'a;b|c', '따옴표 안의 ; 는 분리하지 않는다');
   ok(has(s.run('pwd ;; pwd'), /syntax error/));
   eq(s.run('pwd;').join(), '/tmp', '끝의 ; 는 허용');
