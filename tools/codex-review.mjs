@@ -2,9 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const root = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..'));
-const indexPath = process.argv[3] || 'index.html';
-const expectedQuizCount = Number(process.argv[4] || 77);
+// 인자 검증 — 과거에는 `--help` 같은 값을 루트 경로로 받아들여 그 이름의 폴더(.ai-collab 포함)를 만들어 버렸다
+const cliArgs = process.argv.slice(2);
+const USAGE = 'usage: node tools/codex-review.mjs [root] [indexPath=index.html] [expectedQuizCount=82]';
+if (cliArgs.some((arg) => arg.startsWith('-'))) {
+  console.log(USAGE);
+  process.exit(cliArgs.some((arg) => arg === '-h' || arg === '--help') ? 0 : 2);
+}
+const root = path.resolve(cliArgs[0] || path.join(import.meta.dirname, '..'));
+if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+  console.error(`ERROR: root directory not found: ${root}\n${USAGE}`);
+  process.exit(2);
+}
+const indexPath = cliArgs[1] || 'index.html';
+const expectedQuizCount = Number(cliArgs[2] || 82);
+if (!Number.isInteger(expectedQuizCount) || expectedQuizCount <= 0) {
+  console.error(`ERROR: expectedQuizCount must be a positive integer: ${cliArgs[2]}\n${USAGE}`);
+  process.exit(2);
+}
 const indexFullPath = path.join(root, indexPath);
 
 const severityOrder = { High: 0, Medium: 1, Low: 2 };
@@ -236,6 +251,31 @@ if (!fs.existsSync(indexFullPath)) {
     );
   }
 
+  // 파이프/리다이렉션 경로도 퀴즈 검증(QuizEngine.onCmd)을 거치는지 확인.
+  // 신 구조: rc() 가 출력을 _capture 로 모아 필터를 적용한 뒤 quizHook() 호출
+  const captureStart = lineOf(srcLines, /^\s*_capture=\[\];/);
+  if (captureStart > 0) {
+    const rcTail = srcLines.slice(captureStart - 1, captureStart + 40).join('\n');
+    const hookDefined = /const quizHook=\(\)=>\{[\s\S]*?QuizEngine\.onCmd\(input\)/.test(fullSource);
+    if (!hookDefined || !/quizHook\(\)/.test(rcTail)) {
+      const loc = locate(captureStart);
+      addFinding(
+        'High',
+        loc.file,
+        loc.line,
+        'Piped commands skip quiz validation',
+        'The pipe/redirect branch of rc() does not call quizHook(), so steps requiring commands like env | grep SAP cannot pass.',
+      );
+    }
+  } else if (!/if\(segs\.length>1\)/.test(fullSource)) {
+    addFindingAt(
+      'Medium',
+      /function rc\(/,
+      'Pipe handling structure not recognized',
+      'Neither the _capture-based pipeline nor the legacy segs.length>1 branch was found; update this check to match rc().',
+    );
+  }
+  // 구 구조(단일 파일 시절) 호환
   const pipeStart = lineOf(srcLines, /if\(segs\.length>1\)/);
   if (pipeStart > 0) {
     const pipeEnd = lineOf(srcLines, /const parts=input\.split/);
