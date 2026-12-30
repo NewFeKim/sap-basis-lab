@@ -43,7 +43,9 @@ SAP Basis 신입 컨설턴트를 위한 **웹 기반 OS단 교육용 터미널 �
 | SAP | S/4HANA 2023 (ABAP Kernel 793, Instance D00 / NR=00) |
 | 포트 | 3`<NR>`XX 체계 (NR=00 기준: 3200/3300/3600/3601) |
 | AP 사용자 | `s4hadm` (group: sapsys) |
-| DB 사용자 | `s4hadm` + `hdbadm` (group: sapsys, GID 통일) |
+| DB 사용자 | `s4hadm` (HANA SID=S4H → `<sid>adm`, DB1/DB2 동일 · group: sapsys, GID 통일) |
+| 호스트/IP | s4happ01 10.10.1.51 · s4hdb01 10.10.1.52 · s4happ02 10.10.1.53 · s4hdb02 10.10.1.54 (도메인 corp.com) |
+| HA 인스턴스 | AP1=D00(NR 00)+ASCS01 / AP2=D01(NR 01) / DB1=HDB00 PRIMARY / DB2=HDB00 SECONDARY(SYNC, logreplay) |
 | NFS 마운트 | `/sapmnt`, `/usr/sap/trans` → NFS / `/usr/sap/S4H/D00/work` → 로컬 |
 
 ---
@@ -92,7 +94,7 @@ python .claude/skills/run-sap-bc-terminal/smoke.py 19086 dist  # 단일 파일(d
 - APP_VERSION 상수 기반 버전 표시 (v0.100)
 
 **HA 이중화 모드** (`haMode` 토글)
-- 단일 모드 ↔ 이중화 모드 전환 (`enableHa()` / `switchServer()`)
+- 단일 모드 ↔ 이중화 모드 전환 (`setHaMode()` / `switchServer()`)
 - 4서버 토폴로지: AP1(s4happ01)/AP2(s4happ02)/DB1(s4hdb01)/DB2(s4hdb02)
 - 서버별 독립 상태 변수: `ap1On`/`ap2On`/`db1On`/`db2On`, `activeServer`
 - HANA System Replication 시뮬레이션 (Primary/Secondary, SYNC/ASYNC)
@@ -121,6 +123,22 @@ HDB start/stop/info/version, hdbsql (M_SERVICES/M_DATABASES/M_DISK_USAGE/M_BACKU
 ls, cd, cat, vi/vim, less/more, head, tail/-f, grep, find (-name/-type/-size/-mtime), wc, sort, uniq, chmod, chown, ps, df, free, top, vmstat, iostat (-x), netstat/ss, lsof, uname, su/exit, env, pwd, whoami, hostname, date, uptime, history, clear, ping, du (-sh/--max-depth), systemctl status, id, groups, nslookup, dmesg
 
 ### 미구현 (다음 작업 대상)
+
+**알려진 이슈 (2026-12-31 전수 분석 — `fix/terminal-parsing-ha-state` 브랜치 작업 대상):**
+
+| # | 이슈 | 위치 |
+|---|---|---|
+| 1 | 따옴표 인자 미처리 — `find -name "*.log"`, `grep "ERROR" f` 가 빈 결과 (힌트 버튼·Q017·Q019 영향) | `js/08-runtime.js` rc/parsePipe |
+| 2 | DB 탭에서 AP 퀴즈 시작 시 `initialState.sapOn` 유실 | `js/06-quiz-engine.js` start |
+| 3 | HA: 정지/기동 타이머 완료 전 서버 전환 시 엉뚱한 서버 플래그 변경 | `js/05-commands.js` sapcontrol/startsap/HDB |
+| 4 | SQL 안의 `>` 를 리다이렉션으로 오인 | `js/08-runtime.js` handleRedirect |
+| 5 | 파이프 필터 `head`/`tail`/`grep -c` 무시, 따옴표 안 `\|` 분할 | `js/08-runtime.js` |
+| 6 | SAP/HANA 정지 후에도 `netstat`/`lsof` 가 LISTEN 표시 (telnet 과 모순) | `js/05-commands.js` |
+| 7 | `su - root` 후 `/root` 없음, `cd ~`·`echo` 미지원 | `js/05-commands.js`, FS 데이터 |
+| 8 | DB OS 사용자 `s4hdb01adm` (기준은 `s4hadm`), 커널 753/793 혼재, `disp+work` 핸들러 중복 | `js/01~05` |
+| 9 | AP2/DB2 출력이 AP1/DB1 값 고정, `sapcontrol -nr` 미검증, hdbcons ASYNC ↔ hdbnsutil SYNC 모순 | `js/05-commands.js` |
+| 10 | Q058 정답 명령이 빈 결과 (`/var/log/messages` 에 error 라인 없음) | `js/02-data-ap.js` |
+| 11 | 동작(behavior) 테스트·CI 부재 — smoke 는 문자열 포함 여부만 검사 | `tools/`, `.github/` |
 
 **콘텐츠 정확도(실환경 검수) 후보:**
 - `dpmon` 컬럼 레이아웃 — 직접 SAP Note 근거가 약해 추가 검수 필요
@@ -170,7 +188,7 @@ SAVEPOINT.md   ← 프로젝트 루트 (git 추적)
 | **팀장 (Team Lead)** | 요청 분석, 서브 에이전트 조율, 품질 검토, PR 생성, Codex P0/P1 대응 | - |
 | **기획자 (Planner)** | 시나리오 설계, 학습 목표 정의, 커버리지 검토 | `docs/scenarios/` |
 | **서칭자 (Searcher)** | SAP/SUSE 공식 문서 수집, 실제 명령어 출력 샘플 확보 | `docs/references/` |
-| **개발자 (Developer)** | index.html 코드 구현 (명령어 핸들러, FS/FILES 데이터) | `index.html` 직접 수정 |
+| **개발자 (Developer)** | 코드 구현 (명령어 핸들러, FS/FILES 데이터, 퀴즈) | `js/01~08*.js`·`css/terminal.css`·`index.html` 수정 → `python tools/build.py` 로 `dist/` 동기화 |
 
 ### 에이전트 역할 파일 위치
 각 서브 에이전트의 역할 정의는 `.claude/agents/` 에 저장되어 있다.
@@ -203,7 +221,7 @@ AGENTS.md       ← (프로젝트 루트) Codex 리뷰어 역할 정의 — P0/P
   ├── 구현 필요 (서칭자/기획자 결과 확인 후)
   │     → .claude/agents/developer.md 로드
   │     → 개발자 서브 에이전트 호출 (참조 파일 경로 명시)
-  │     → index.html 수정 확인 + 검증
+  │     → js/css/index.html 수정 확인 + build.py + 검증
   │
   └── 소규모 수정 (CSS, 텍스트, 단순 버그)
         → 팀장이 직접 구현
@@ -234,7 +252,7 @@ AGENTS.md       ← (프로젝트 루트) Codex 리뷰어 역할 정의 — P0/P
    ↓
 사용자 → NotebookLM 조회 결과를 Claude 대화창에 붙여넣기
    ↓
-팀장/개발자 → docs/references/CMD_<명령어>.md 저장 후 index.html 반영
+팀장/개발자 → docs/references/CMD_<명령어>.md 저장 후 js/ 소스 반영
 ```
 
 ### 수집 결과 파일 형식
@@ -247,7 +265,27 @@ docs/scenarios/<시나리오명>.md      ← 퀴즈 시나리오 명세
 
 ---
 
-## 코드 핵심 구조 (index.html)
+## 코드 핵심 구조 (다중 파일)
+
+### 파일 맵 (로드 순서 = 숫자 접두사, classic script 전역 공유)
+
+| 파일 | 내용 |
+|---|---|
+| `index.html` | 마크업(탭/힌트 버튼/퀴즈 패널) + `<link>`/`<script src>` 8개 |
+| `css/terminal.css` | 전체 스타일 (터미널 다크 + 페이지 white-tone) |
+| `js/01-state.js` | `APP_VERSION`, 호스트 상수, 서버별 상태 변수, 폰트 크기(`adjFs`), 시뮬 토글 |
+| `js/02-data-ap.js` | `FS_AP` / `FILES_AP` (AP 서버 가상 파일시스템·파일 내용) |
+| `js/03-data-db.js` | `FS_DB` / `FILES_DB` (DB 서버) |
+| `js/04-core.js` | 출력(`ap`/`apl`), 경로(`rp`/`isFile`), 서버 전환(`switchServer`/`setHaMode`), 페이저, `FILE_META`, `doGrep`/`doTail`/`doFind`/`doVi`, `WP_DATA` |
+| `js/05-commands.js` | `CMDS{}` 명령어 핸들러 테이블 (전체 명령어) |
+| `js/06-quiz-engine.js` | `QuizStorage` / `QuizEngine` / `QuizUI` |
+| `js/07-quizzes-data.js` | `QUIZZES[]` 82개 정의 |
+| `js/08-runtime.js` | `rc()` 진입점, 파이프/리다이렉션 파싱, 키보드 이벤트, 초기 배너 |
+| `tools/build.py` | 다중 파일 → `dist/index.html` 병합 (`--check` 로 stale 검사) |
+| `tools/codex-review.mjs`/`.ps1` | 정적 리뷰 |
+| `.claude/skills/run-sap-bc-terminal/smoke.py` | 구조 스모크 테스트 |
+
+### 전역 상태·함수 요약
 
 ```
 상태 변수
@@ -281,9 +319,9 @@ HA 모드 상태 변수
 └── CMDS{}                   // 명령어 핸들러 테이블
 
 핵심 함수
-├── switchTab(tab)       // 탭 전환 (상태/FS/FILES/UI 일괄 교체)
-├── switchServer(server) // HA 서버 전환 (ap1~db2, 상태 일괄 교체 + QuizEngine.onServer)
-├── enableHa(enable)     // 단일↔이중화 모드 토글
+├── switchServer(server) // 서버 전환 (ap1~db2, 상태/FS/FILES/UI 일괄 교체 + QuizEngine.onTab/onServer)
+├── switchTab(tab)       // 하위 호환 래퍼 ('ap'→ap1, 'db'→db1)
+├── setHaMode(enable)    // 단일↔이중화 모드 토글 (localStorage 'haMode')
 ├── rc(input)            // 명령어 실행 진입점 (파이프 분기에서도 QuizEngine 훅 호출)
 ├── parsePipe(input)     // 파이프 파싱
 ├── handleRedirect()     // 리다이렉션 처리
@@ -307,7 +345,10 @@ HA 모드 상태 변수
 
 ## 명령어 추가 방법
 
-### 1. 새 명령어 추가
+> 수정 후에는 항상 `python tools/build.py` 로 `dist/index.html` 을 동기화한다.
+> `CMDS{}` 는 객체 리터럴이므로 **같은 키를 두 번 정의하면 뒤의 것이 조용히 덮어쓴다** — 추가 전 `grep` 으로 중복 확인.
+
+### 1. 새 명령어 추가 (`js/05-commands.js`)
 ```javascript
 // CMDS{} 객체 안에 추가
 // AP 전용이면 activeTab 체크 추가
@@ -317,7 +358,7 @@ CMDS['새명령어'] = function(args) {
 };
 ```
 
-### 2. 새 파일 내용 추가
+### 2. 새 파일 내용 추가 (`js/02-data-ap.js` / `js/03-data-db.js`)
 ```javascript
 // FILES_AP{} 또는 FILES_DB{} 에 추가
 FILES_AP['/경로/파일명'] = `파일 내용`;
@@ -326,7 +367,7 @@ FILES_AP['/경로/파일명'] = `파일 내용`;
 FS_AP['/경로'] = ['파일명', '다른파일'];
 ```
 
-### 3. 힌트 버튼 추가
+### 3. 힌트 버튼 추가 (`index.html`)
 ```html
 <!-- #hb-ap 또는 #hb-db div 안에 추가 -->
 <span onclick="rc('새명령어')">새명령어</span>
