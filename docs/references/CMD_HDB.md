@@ -98,3 +98,18 @@ Done
 - https://help.sap.com/docs/SAP_HANA_PLATFORM/4e9b18c116aa42fc84c7dbfd02111aba/2dd26de6360046309e1579accbd9e527.html
 - https://docs.redhat.com/en/documentation/red_hat_enterprise_linux_for_sap_solutions/9/html/configuring_sap_hana_scale-up_multitarget_system_replication_for_disaster_recovery/
 - https://insights-core.readthedocs.io/en/latest/shared_parsers_catalog/sap_hdb_version.html
+
+---
+
+## 추가 검수 (2026-12-31) — Secondary 사이트 hdbsql 접속
+
+System Replication Secondary 사이트에 hdbsql 로 접속하면 연결이 거부된다.
+
+```
+hdbsql -i 00 -u SYSTEM -p **** -d SYSTEMDB
+* -10709: Connection failed (RTE:[89006] System call 'connect' failed, rc=111:Connection refused ...)
+```
+- 출처: KBA 3562151 (10709: Connection failed when connecting to secondary site from hdbsql) — 공개 프리뷰 기준
+- 관련: Note 3644673 / KBA 3724826 (operation mode `logreplay_readaccess` 여야 Secondary 에서 SQL 조회 가능)
+
+**✅ 반영: DB2 탭 `hdbsql` → -10709 Connection refused, `telnet s4hdb02 30015` refused**

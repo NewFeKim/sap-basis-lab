@@ -13,7 +13,7 @@
 | **작업 브랜치** | `fix/terminal-parsing-ha-state` (main 미병합 · 로컬 커밋 · 푸시/PR 전) |
 | **최신 작업** | 전수 분석 이슈 11건 수정 + 동작 테스트/CI 도입 (2026-12-31) |
 | **갱신 날짜** | 2026-12-31 |
-| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 32/32 · 브라우저 수동 확인(콘솔 에러 없음) |
+| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 33/33 · 브라우저 수동 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
 
 ---
@@ -39,12 +39,15 @@
 7. **AP2/DB2** — 전용 파일시스템 파생(`FS_AP2`/`FS_DB2`), 인스턴스 D01/NR 01·포트 3201/3301, `sapcontrol -nr` 검증,
    Secondary `hdbsql` 접속 거부
 8. **기타** — `echo`·`cd ~`·`/root`·`/etc/passwd`, `ls -l` 난수 제거, localStorage 안전 래퍼, 빈 디렉터리 등록
-9. **검증 체계** — `tools/behavior-test.mjs`(32개: 퀴즈 82개 완주·힌트 버튼 전수 포함), `.github/workflows/ci.yml`,
+9. **검증 체계** — `tools/behavior-test.mjs`(33개: 퀴즈 82개 완주·힌트 버튼 전수 포함), `.github/workflows/ci.yml`,
    `codex-review.mjs` 인자 검증, `.gitattributes` 에 mjs/yml LF, `LICENSE`(MIT) 추가
 10. **문서** — CLAUDE.md(파일 맵·핵심 함수·검증 절차), developer.md(단일 파일 전제 제거), README, SKILL.md
 
-> 판단 근거 메모: `ps` 프로세스명, 정지 시 GRAY/Stopped, Secondary SQL 거부는 SAP 실무 관례 기준으로 반영했으며
-> Note 번호로 재검수하지는 않았다 (README 검수 현황 ⬜ 항목으로 등록).
+11. **참고 문서 검수** — SAP for Me 는 aside 에서 미로그인(Sign In 화면)이라 사용 중단, `sap-cloud-alm` Note 검색 +
+    KBA 공개 프리뷰 + help.sap.com 으로 확인. 정지 시 GRAY/Stopped(KBA 3800178/1984140), NIECONN_REFUSED(KBA 1916333),
+    프로세스명 dw/ms/ig.sap…(KBA 2525902), Secondary hdbsql -10709(KBA 3562151) 근거 확보.
+    `saposcol` 을 문서 기준으로 재작성(Host Agent 소속, -d=dialog 모드). 결과는 `docs/references/CMD_*.md` 에 기록
+    - 미확인으로 남은 것: `enq.sap…`/`hdb.sap…` 표기, saposcol 7.22 버전 문자열, dispstatus RED 존재 여부
 
 ---
 

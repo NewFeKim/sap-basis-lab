@@ -90,7 +90,7 @@ const CMDS={
         '  [SAP OS 도구]',
         '    sappfpar -v <param> pf=<profile>',
         '    sappfpar check pf=<profile>',
-        '    saposcol [-s|-d|-k]',
+        '    saposcol [-s|-v|-l|-k|-d|-m]   (SAP Host Agent 소속)',
         '    disp+work -V',
         '    sapcontrol -nr 00 -function StartSystem',
         '    sapcontrol -nr 00 -function StopSystem',
@@ -256,7 +256,8 @@ const CMDS={
   },
 
   ps(args){
-    // 실제 SAP 프로세스명: disp+work 는 dw.sap<SID>_<INST>, 메시지 서버는 ms.sap<SID>_ASCS<NR> 로 보인다
+    // 실제 SAP 프로세스명: sapstart 가 실행 파일을 dw.sap<SID>_<INST>(disp+work), ms.sap…(메시지 서버), ig.sap…(IGS) 로 띄운다 (KBA 2525902)
+    // enq.sap…(ENSA2 엔큐 서버)·hdb.sap…(HANA 데몬) 표기는 Note 근거 미확인
     let procs;
     if(activeTab==='db'){
       const pf=`/usr/sap/S4H/SYS/profile/S4H_HDB00_${HOST}`;
@@ -289,7 +290,7 @@ const CMDS={
         {u:'s4hadm', pid:28475,cpu:'0.2',mem:'0.8',cmd:dw},
         {u:'s4hadm', pid:28476,cpu:'0.2',mem:'0.8',cmd:dw},
         {u:'s4hadm', pid:28477,cpu:'0.1',mem:'0.8',cmd:dw},
-        {u:'s4hadm', pid:28481,cpu:'0.0',mem:'0.1',cmd:`igswd_mt -mode=profile pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
+        {u:'s4hadm', pid:28481,cpu:'0.0',mem:'0.1',cmd:`ig.sapS4H_${inst.name} -mode=profile pf=/usr/sap/S4H/SYS/profile/${inst.profile}`}, // IGS watchdog(igswd_mt) — sapstart 가 ig.sap… 로 실행 (KBA 2525902)
         {u:'s4hadm', pid:28483,cpu:'0.1',mem:'0.3',cmd:`gwrd -dp pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
         {u:'s4hadm', pid:28490,cpu:'0.4',mem:'1.2',cmd:`icman -attach pf=/usr/sap/S4H/SYS/profile/${inst.profile}`},
         {u:user,     pid:29981,cpu:'0.0',mem:'0.0',cmd:'-bash',always:true},
@@ -711,7 +712,8 @@ const CMDS={
     }
     echo();
     if(func==='GetProcessList'){
-      // sapstartsrv 는 인스턴스 정지 중에도 응답한다 — 정지 시 전 프로세스 GRAY/Stopped (NIECONN_REFUSED 아님)
+      // sapstartsrv 는 인스턴스 정지 중에도 응답한다 — 정지 시 전 프로세스 'GRAY, Stopped, , , pid' (KBA 3800178 / 1984140).
+      // NIECONN_REFUSED 는 sapstartsrv(포트 5<NR>13) 자체에 접속하지 못할 때 (KBA 1916333)
       if(!sapOn){
         apl(['OK',
           'name, description, dispstatus, textstatus, starttime, elapsedtime, pid',
@@ -861,37 +863,76 @@ const CMDS={
     }
   },
 
+  // saposcol — OS Collector. SAP Host Agent(7.22)가 구동하며 SAP 인스턴스 기동 여부와 무관하다.
+  //  옵션 의미·상태 리포트 형식: help.sap.com "Controlling SAPOSCOL from the Operating System" /
+  //  "Displaying the Collector Status". 버전 문자열(COLL …)은 7.22 기준 추정.
   saposcol(args){
-    if(activeTab!=='ap'){ap('bash: saposcol: command not found','er');return;}
-    if(!sapOn){ap('saposcol: SAP instance not running — sapstartsrv unavailable','er');return;}
+    if(window._saposcolOn===undefined)window._saposcolOn=true;
     const sub=args[0]||'';
+    const ver='COLL 22.10 722 - AMD/Intel x86_64 with Linux'; // (추정) 형식만 문서 기준
+    const pid=activeTab==='db'?'3391':'24315';
     if(sub==='-s'){
+      if(!window._saposcolOn){
+        apl(['Status report ---------------------------------------------------------',
+          'Collector not running',
+          '(SAP Host Agent 를 기동하면 saposcol 도 함께 시작됩니다: /usr/sap/hostctrl/exe/saphostexec -restart)'],'wa');
+        return;
+      }
       apl([
-        `SAP OS Collector running on ${HOST}`,
-        `  PID              : 24315`,
-        `  Version          : 753, patch 1801, changelist 1943799`,
-        `  Collection interval: 60 seconds`,
-        `  OS type          : Linux`,
-        `  Data file        : /usr/sap/S4H/${apInst().name}/work/saposcol.data`,
+        'Status report ---------------------------------------------------------',
+        'Versions of collectors',
+        `  running   ${ver}`,
+        `  dialog    ${ver}`,
+        'Shared Memory          attached',
+        'Number of records      1958',
+        'Active Flag            active (01)',
+        `operating system       Linux ${HOST} 5.14.21-150400.24.81-default x86_64`,
+        `collector PID          ${pid}`,
+        'Collector              running',
+        'starttime coll.        Thu Apr 23 06:19:40 2026',
+        'collecting intervall   10 sec (next delay).',
+        'Collector in IDLE - mode ?  NO',
       ],'su');
+      ap('(running / dialog 버전이 다르면 구버전 collector 가 떠 있는 것 — 두 줄이 같아야 정상)','mu');
+    }else if(sub==='-v'){
+      ap(`saposcol version ${ver}`);
+      ap('(saposcol 은 SAP 커널이 아니라 SAP Host Agent 7.22 에 포함됩니다)','mu');
+    }else if(sub==='-l'){
+      if(window._saposcolOn){ap(`saposcol already running (PID ${pid})`,'wa');return;}
+      window._saposcolOn=true;
+      ap('Starting collector (background process)','in');
+      ap(`saposcol: started (PID ${pid})`,'su');
+      ap('(권장: OS 프롬프트 대신 SAP Host Agent 로 시작/정지)','mu');
     }else if(sub==='-k'){
-      ap('saposcol: stopping OS Collector (PID 24315) ...','wa');
+      if(!window._saposcolOn){ap('saposcol: collector is not running','wa');return;}
+      window._saposcolOn=false;
+      ap(`Stopping collector (PID ${pid}) ...`,'wa');
       ap('saposcol: stopped.','su');
-    }else if(sub==='-d'){
+      ap('(권장: OS 프롬프트 대신 SAP Host Agent 로 시작/정지)','mu');
+    }else if(sub==='-d'||sub==='-m'||sub==='-o'){
+      if(!window._saposcolOn){ap('saposcol: collector is not running — no data in shared memory','er');return;}
+      if(sub==='-d')ap('(saposcol -d 는 대화형 dialog 모드입니다 — 실제로는 "Collector >" 프롬프트에서 dump cpu all / dump memory all / quit 를 입력합니다. 아래는 요약 스냅샷)','mu');
+      const db=activeTab==='db';
       apl([
-        `SAP OS Collector — Detailed Status on ${HOST}`,
+        `SAP OS Collector — data from shared memory (${HOST})`,
         `  OS type        : Linux 5.14.21 x86_64`,
-        `  CPU(s)         : 8`,
-        `  CPU load (1m)  : 1.23`,
-        `  Memory total   : 32768 MB`,
-        `  Memory free    : 12288 MB`,
-        `  Swap total     :  8192 MB`,
-        `  Swap free      :  8192 MB`,
-        `  Disk /usr/sap  : 48 GB used / 200 GB total (24%)`,
+        `  CPU(s)         : ${db?16:8}`,
+        `  CPU load (1m)  : ${db?'0.82':'1.23'}`,
+        `  Memory total   : ${db?65536:32072} MB`,
+        `  Memory free    : ${memLowSim?(db?512:102):(db?3221:4221)} MB`,
+        `  Swap total     : ${db?16383:8191} MB`,
+        `  Swap free      : ${memLowSim?(db?1871:2047):(db?16255:7679)} MB`,
+        db?`  Disk /hana/data: ${diskFullSim?'191 GB used / 200 GB total (96%)':'48 GB used / 200 GB total (24%)'}`
+          :`  Disk /usr/sap  : ${diskFullSim?'28 GB used / 30 GB total (95%)':'18 GB used / 30 GB total (60%)'}`,
       ]);
     }else{
-      ap('SAP OS Collector — starting ...','in');
-      ap('saposcol: started (PID 24315)','su');
+      apl([
+        'usage: saposcol <option>',
+        '  -l  start collector          -k  stop collector',
+        '  -s  status of collector      -v  version of collector',
+        '  -d  dialog mode              -m  current data from shared memory',
+        '  -o  all collected data       -h  this help',
+      ],'wa');
     }
   },
 
@@ -968,7 +1009,7 @@ const CMDS={
   hdbsql(args){
     if(activeTab!=='db'){ap('bash: hdbsql: command not found','er');return;}
     if(!dbOn){ap('* 10: error: Connection failed (HANA not running)','er');return;}
-    // Secondary(logreplay)는 SQL 접속을 받지 않는다 — Primary 에서 조회해야 함
+    // Secondary 사이트에 hdbsql 접속 시 -10709 Connection refused (KBA 3562151) — Primary 에서 조회해야 함
     if(activeServer==='db2'){
       ap("* -10709: Connection failed (RTE:[89006] System call 'connect' failed, rc=111:Connection refused {10.10.1.54:30015})",'er');
       ap('(Secondary 사이트는 operation mode=logreplay 라 SQL 접속 불가 — DB1(Primary) 탭에서 조회하세요)','mu');

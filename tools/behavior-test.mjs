@@ -206,6 +206,17 @@ test('커널 릴리스 표기 793 통일 (753 잔존 없음: saposcol 제외)', 
   ok(has(s.run('head -1 /usr/sap/S4H/D00/work/dev_w0'), /release: "793"/));
 });
 
+test('saposcol: Host Agent 소속 — SAP 정지와 무관, -k/-l 로 상태 전환', () => {
+  const s = createSim();
+  s.run('stopsap'); s.flush();
+  ok(has(s.run('saposcol -s'), /Collector\s+running/), 'SAP 정지 중에도 saposcol 은 동작');
+  ok(has(s.run('saposcol -s'), /running\s+COLL .* 722/) && has(s.run('saposcol -s'), /dialog\s+COLL/));
+  s.run('saposcol -k');
+  ok(has(s.run('saposcol -s'), /not running/));
+  s.run('saposcol -l');
+  ok(has(s.run('saposcol -d'), /dialog 모드/) && has(s.run('saposcol -m'), /Memory total/));
+});
+
 /* ═══ 3. 기동 상태 일관성 ═══ */
 console.log('\n[3] 기동 상태 ↔ 출력 일관성');
 test('SAP 정지 후 netstat/lsof/telnet/ps 가 같은 이야기를 한다', () => {
@@ -219,12 +230,14 @@ test('SAP 정지 후 netstat/lsof/telnet/ps 가 같은 이야기를 한다', () 
   eq(s.run('lsof -i :3200').length, 0);
   ok(has(s.run('telnet s4happ01 3200'), /Connection refused/));
   ok(!has(s.run('ps aux'), /dw\.sap/) && has(s.run('ps aux'), /sapstartsrv/));
+  s.run('startsap'); s.flush();
+  ok(has(s.run('ps aux'), /ig\.sapS4H_D00/) && has(s.run('ps aux'), /ms\.sapS4H_ASCS01/), 'sapstart 가 붙이는 프로세스명 (KBA 2525902)');
 });
 test('sapcontrol GetProcessList: 정지 시 GRAY/Stopped (접속 거부 아님)', () => {
   const s = createSim();
   s.run('sapcontrol -nr 00 -function Stop'); s.flush();
   const r = s.run('sapcontrol -nr 00 -function GetProcessList');
-  ok(has(r, /disp\+work.*GRAY, Stopped/) && !has(r, /NIECONN/), r.join(' / '));
+  ok(has(r, /disp\+work.*GRAY, Stopped, , , 28472/) && !has(r, /NIECONN/), r.join(' / ')); // KBA 3800178 형식
   ok(has(s.run('sapcontrol -nr 00 -function ABAPGetWPTable'), /NIECONN_REFUSED/));
 });
 test('sapcontrol -nr 검증: 없는 인스턴스 번호는 접속 거부', () => {

@@ -499,7 +499,7 @@ const QUIZZES=[
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'saposcol -s 로 OS Collector 상태를 확인하세요.',expect:{type:'cmd',pattern:/^saposcol\s+-s$/i},hint:'saposcol -s',feedback:'OS Collector 상태가 표시되었습니다.'},
-      {instruction:'saposcol -d 로 OS 자원 상세 정보를 확인하세요.',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
+      {instruction:'saposcol -d (dialog 모드)로 OS 자원 정보를 확인하세요. (실제 환경에서는 대화형 "Collector >" 프롬프트가 열립니다)',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
     ],
     freeform:{description:'saposcol 명령어로 CPU, 메모리, 디스크 사용 현황을 OS Collector에서 확인하세요.',goalState:{},hint:'saposcol -s → saposcol -d'},
   },

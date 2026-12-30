@@ -126,7 +126,7 @@ node tools/behavior-test.mjs -v     # 통과 항목도 출력 (exit 0=전부 통
 - GitHub Pages 배포 (단일 파일, https://newfekim.github.io/sap-basis-lab/)
 
 **SAP 명령어**
-startsap, stopsap, sapcontrol (GetProcessList/GetSystemInstanceList/GetAlertTree/ParameterValue/Start/Stop/StopWait/ABAPGetWPTable 등), dpmon, sm50, R3trans, lgtst, disp+work -version/-V, tp (showbuffer/addtobuffer/importall/count/connect, 세션 내 버퍼 유지)
+startsap, stopsap, saposcol (-s/-v/-l/-k/-d/-m — Host Agent 소속, SAP 정지와 무관), sapcontrol (GetProcessList/GetSystemInstanceList/GetAlertTree/ParameterValue/Start/Stop/StopWait/ABAPGetWPTable 등), dpmon, sm50, R3trans, lgtst, disp+work -version/-V, tp (showbuffer/addtobuffer/importall/count/connect, 세션 내 버퍼 유지)
 
 **HANA 명령어**
 HDB start/stop/info/version, hdbsql (M_SERVICES/M_DATABASES/M_DISK_USAGE/M_BACKUP_CATALOG/M_CONNECTIONS/M_SYSTEM_OVERVIEW/M_VOLUME_SIZES/M_LICENSE), hdbcons, hdbbackupdiag, hdbnsutil (-sr_state/-sr_stateConfiguration)
@@ -141,7 +141,7 @@ ls, cd (`~` 지원), cat, vi/vim, less/more, head, tail/-f, grep (-c 포함), fi
 
 **남은 작업 후보:**
 - DB2 에서의 세부 명령(`hdbbackupdiag`, `M_*` 뷰 등)은 Primary 값 그대로 — Secondary 전용 출력 미구현
-- `saposcol` 버전 표기(753) — SAP Host Agent(7.22) 기준으로 재검수 필요
+- 근거 미확인(추정) 표기: `enq.sap…`/`hdb.sap…` 프로세스명, `saposcol` 7.22 버전 문자열, `dispstatus` RED 존재 여부 → `docs/references/CMD_sapcontrol.md`·`CMD_saposcol.md` 의 ⬜ 항목 (SAP for Me 로그인 후 KBA 본문으로 재검수)
 - 명령 연결(`;`, `&&`), `awk`/`sed`/`cut` 파이프 필터 미지원
 - 접근성: 탭·힌트·퀴즈 버튼이 `<span onclick>` (키보드 포커스 불가), 출력 DOM 무제한 누적
 - 내용 없는 파일 다수 (AP 62개 중 42개 / DB 44개 중 28개 — `cat` 시 "(파일 내용 없음)")

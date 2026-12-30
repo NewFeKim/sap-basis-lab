@@ -274,8 +274,13 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 - ✅ `sapcontrol GetProcessList` 컬럼 순서 — 검증 완료 (`name, description, dispstatus, textstatus, starttime, elapsedtime, pid` · KBA 2237021 / 2610358)
 - ✅ `dispstatus` 값 — GREEN/YELLOW/GRAY로 교정 (RED는 비표준 · KBA 3303514 / 2237021)
 - ✅ `startsap` / `stopsap` — deprecated 안내 출력 (SAP Note 1763593 / 809477, sapcontrol 권장)
-- ⬜ OS 프로세스명(`dw.sapS4H_D00`, `ms.sapS4H_ASCS01`, `hdb.sapS4H_HDB00`), 정지 인스턴스의 `GetProcessList`(GRAY/Stopped), Secondary의 `hdbsql` 접속 거부 문구 — 실무 관례 기준으로 반영, Note 근거 추가 검수 필요
-- ⬜ `saposcol` 버전 표기 — SAP Host Agent 기준으로 재검수 필요
+- ✅ 정지 인스턴스의 `GetProcessList` — `GRAY, Stopped, , , pid` (접속 거부 아님 · KBA 3800178 / 1984140)
+- ✅ `NIECONN_REFUSED` — sapstartsrv(5`<NR>`13)에 접속하지 못할 때만 발생 → 호스트에 없는 `-nr` 지정 시 재현 (KBA 1916333 / 3028932)
+- ✅ OS 프로세스명 `dw.sap<SID>_<INST>` (ms/ig 접두 포함) — `ps`·`netstat`·`top` 반영 (KBA 2525902)
+- ✅ HSR Secondary의 `hdbsql` 접속 → `-10709 Connection refused` (KBA 3562151)
+- ✅ `saposcol` 옵션 의미(-l/-k/-s/-v/-d)와 상태 리포트 구성 — SAP Host Agent 소속 (help.sap.com / Note 3061366)
+- ⬜ ENSA2 엔큐 서버(`enq.sap…`)·HANA 데몬(`hdb.sap…`) 프로세스명, `saposcol` 7.22 버전 문자열 — 근거 미확인(추정)
+- ⬜ `dispstatus`에 RED가 존재하는지 — sapstartsrv 문서 요약상 `GREEN|YELLOW|GRAY|RED`, 위 "RED는 비표준" 항목 재검수 필요
 - ⬜ `dpmon` 컬럼 레이아웃 — 추가 검수 필요 (직접 Note 근거 부족)
 - ⬜ `hdbnsutil -sr_state` 세부 라인 — HANA 버전별 차이 확인 가능
 - ⬜ HANA trace 파일 메시지 포맷 (`alert_*.trc`, `nameserver_*.trc`) — 정밀 검수 여지
