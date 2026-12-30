@@ -44,6 +44,18 @@ The script:
 
 All 34 checks passed on 2026-06-03 (verified in this session).
 
+## Behavior test (실제 명령 동작 검증)
+
+smoke.py 는 "문자열이 소스에 있는가"만 본다. 명령을 실제로 실행한 결과는 behavior-test 가 검증한다
+(Node 표준 모듈만 사용, 브라우저 불필요 — js/01~08 을 가짜 DOM 위에서 실행).
+
+```bash
+node tools/behavior-test.mjs        # 전체 (파싱/파이프/리다이렉션, 상태 일관성, HA, 퀴즈 82개 완주, 데이터 정합성, 힌트 버튼)
+node tools/behavior-test.mjs -v     # 통과 항목도 출력
+```
+
+exit 0 = 전부 통과 / 1 = 실패 있음. 명령·퀴즈·힌트 버튼을 수정했으면 반드시 실행한다.
+
 ## Run (human path)
 
 ```bash

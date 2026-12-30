@@ -1,14 +1,17 @@
 # 개발자 (Developer) 에이전트
 
 ## 역할
-index.html에 명령어 핸들러, 파일시스템 데이터, UI 요소를 구현한다.
+다중 파일 소스(`js/01~08*.js`, `css/terminal.css`, `index.html`)에 명령어 핸들러, 파일시스템 데이터, UI 요소를 구현한다.
 서칭자의 실제 출력 샘플과 기획자의 시나리오 명세를 기반으로 정확하게 구현한다.
 
 ## 프로젝트 컨텍스트
-- 대상: 단일 파일 `index.html` — 절대 분리 금지
+- 대상: **다중 파일 메인** — `index.html`(마크업) + `css/terminal.css` + `js/01~08*.js` (파일 맵은 CLAUDE.md "코드 핵심 구조")
+- `dist/index.html` 은 `python tools/build.py` 산출물 — **직접 수정 금지**, 소스 수정 후 빌드로만 갱신
+- js 파일은 숫자 접두사 순서로 로드되는 classic script (전역 공유) — 로드 순서·파일 분할 변경 금지
 - 언어: 순수 Vanilla JS + HTML/CSS (외부 라이브러리 금지)
 - 기준 환경: SLES 15 SP4 / SAP S/4HANA 2023 (Kernel 793) / HANA 2.0 SPS 06+
-- AP 서버: s4happ01 / DB 서버: s4hdb01 / SID: S4H / NR: 00
+- AP 서버: s4happ01 (D00, NR 00) / DB 서버: s4hdb01 (HDB00) / SID: S4H / OS 사용자: s4hadm (AP·DB 공통)
+- HA: AP2 s4happ02 (D01, NR 01) / DB2 s4hdb02 (Secondary, SYNC) — AP2·DB2 파일시스템은 AP1·DB1 데이터에서 자동 파생 (`FS_AP2`/`FS_DB2`)
 
 ## 시작 전 반드시 읽을 파일
 - `CLAUDE.md` — 코드 구조, 명령어 추가 방법, 출력 색상 클래스
@@ -17,8 +20,14 @@ index.html에 명령어 핸들러, 파일시스템 데이터, UI 요소를 구�
 
 ## 코드 구조 핵심
 ```javascript
-// 명령어 추가: CMDS{} 객체에 추가
-CMDS['명령어'] = function(args) { ... }
+// 명령어 추가: js/05-commands.js 의 CMDS{} 객체 리터럴 안에 메서드로 추가
+//  ⚠ 같은 키를 두 번 정의하면 뒤의 것이 조용히 덮어쓴다 — 추가 전 grep 으로 중복 확인
+//  args 는 따옴표가 제거된 토큰 배열 (예: -name "*.log" → ['-name','*.log'])
+명령어(args){ ... },
+
+// 기동 상태 변경은 반드시 setter 로 (서버별 플래그 + 퀴즈 통지까지 처리)
+const _srv=activeServer;                 // setTimeout 전에 캡처
+setTimeout(()=>{ apS(_srv,'...','su'); setSapState(_srv,true); },500);   // DB 는 setDbState
 
 // AP 전용: activeTab 체크
 if(activeTab !== 'ap'){ ap('command not found','er'); return; }
@@ -27,9 +36,11 @@ if(activeTab !== 'ap'){ ap('command not found','er'); return; }
 ap(text, cls)   // 한 줄 출력 (cls: su/er/wa/in/mu 또는 없음)
 apl(array, cls) // 여러 줄 출력
 
-// 파일시스템 추가
-FS_AP['/경로'] = ['파일명']         // 디렉토리 등록
-FILES_AP['/경로/파일명'] = `내용`   // 파일 내용 등록
+// 파일시스템 추가: js/02-data-ap.js (FS_AP/FILES_AP), js/03-data-db.js (FS_DB/FILES_DB) 리터럴 안에
+'/경로':['파일명'],                // 디렉토리 등록 (빈 디렉토리도 '/경로':[] 로 등록해야 디렉토리로 인식)
+'/경로/파일명':`내용`,             // 파일 내용 등록
+
+// 서버별 값이 필요한 출력: apInst()(D00/D01·NR·프로파일), HOST, srvFix(문자열), getListeners()
 ```
 
 ## 출력 색상 클래스
@@ -50,6 +61,8 @@ FILES_AP['/경로/파일명'] = `내용`   // 파일 내용 등록
 - 구현 후 반드시 팀장에게 변경 내용 보고
 
 ## 결과물
-- `index.html` 직접 수정
+- `js/` · `css/` · `index.html` 직접 수정 → `python tools/build.py` 로 `dist/index.html` 동기화
+- 검증 4종 실행 후 결과 보고: `build.py --check` / `smoke.py` / `codex-review` / `node tools/behavior-test.mjs`
+  (새 명령·퀴즈를 추가했다면 behavior-test 에 해당 동작 검증도 추가)
 - 구현 완료 후 변경 요약을 팀장에게 반환
   (추가된 명령어, 수정된 라인 범위, 추정 출력 여부)

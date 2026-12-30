@@ -10,43 +10,41 @@
 | 항목 | 값 |
 |---|---|
 | **앱 버전** | v0.100 |
-| **main 최신 작업** | dispstatus RED→YELLOW, hdbnsutil online 라인, 문서 현행화 (이번 세션) |
-| **이전 마일스톤** | `efa792b` fix(sapcontrol): GetProcessList dispstatus RED→YELLOW |
-| **갱신 날짜** | 2026-06-30 |
-| **smoke test** | 48/48 통과 (단일+HA 모드, 퀴즈엔진, HA 심볼 포함) |
+| **작업 브랜치** | `fix/terminal-parsing-ha-state` (main 미병합 · 로컬 커밋 · 푸시/PR 전) |
+| **최신 작업** | 전수 분석 이슈 11건 수정 + 동작 테스트/CI 도입 (2026-12-31) |
+| **갱신 날짜** | 2026-12-31 |
+| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 32/32 · 브라우저 수동 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
 
 ---
 
-## 마지막 세션에서 한 일 (2026-06-30)
+## 마지막 세션에서 한 일 (2026-12-31)
 
-1. **퀴즈 버그 수정** — 커밋 `e46b3ee`
-   - Q073/Q074: 마지막 step이 탭 전환(type:'tab')인데 instruction은 추가 명령("DB/SAP 기동")을
-     요구 → 탭 전환만으로 조기 완료되던 버그. 탭 전환과 명령 실행을 별도 step으로 분리 (각 5→6 step)
+폴더 전수 분석 → 가짜 DOM 하네스로 재현 확인 → `fix/terminal-parsing-ha-state` 브랜치에서 수정.
 
-2. **콘텐츠 정확도 — dispstatus** — 커밋 `efa792b`
-   - sapcontrol GetProcessList의 dispstatus는 GREEN/YELLOW/GRAY만 존재 (RED 비표준)
-   - DB 미연결 시 AP 프로세스 RED → YELLOW ("Running but...") · Q012 설명 (GREEN/RED)→(GREEN/GRAY)
-   - 근거: SAP KBA 3303514 / 2237021 / 2610358, help.sap.com SAPControl 문서
+1. **명령행 파서 재작성** (`js/08-runtime.js`)
+   - 따옴표 인식 토크나이저 — `find -name "*.log"`, `grep "ERROR" f` 가 빈 결과이던 문제 해결
+   - 파이프: 출력 캡처 후 필터 순차 적용 (`grep -i/-v/-c/-n`, `sort`, `uniq`, `wc`, `head`, `tail`, `less`). 미지원 필터는 오류 표시
+   - 리다이렉션: SQL 의 `>`·`<password>` 오탐 제거, `/tmp`·홈에 실제 기록
+2. **힌트 버튼 10개 SyntaxError 수정** (`index.html`) — `onclick` 안의 `\"` 가 HTML 속성을 끊어
+   `find *.log`·`hdbsql` 8종·`hdbcons` 버튼이 브라우저에서 동작하지 않았음 → `&quot;`
+3. **HA 상태 레이스 수정** — `setSapState`/`setDbState` 도입 (서버별 플래그가 단일 진실 원천, `_syncActiveFlags`).
+   정지 직후 서버를 전환해도 명령을 실행한 서버에만 반영, 타이머 출력은 `apS` 로 해당 서버 화면에만
+4. **퀴즈 엔진** — initialState 를 서버 전환 "후" 적용(DB 탭에서 AP 퀴즈 시작 시 유실되던 문제),
+   일반 퀴즈는 AP1/DB1 로 정렬, 현재 서버 탭 재클릭도 퀴즈에 통지(HA005 1단계 진행 불가 해결), state 단계 즉시 통지
+5. **상태 ↔ 출력 일관성** — `getListeners()` 로 `netstat`/`lsof`/`telnet` 통일, 정지 시 `GetProcessList` 는 GRAY/Stopped,
+   `ps` 는 실제 프로세스명(`dw.sapS4H_D00` 등)·sapstartsrv 상시 표시
+6. **콘텐츠 정합성** — DB OS 사용자 `s4hadm` 통일, 커널 793 통일, `disp+work` 중복 핸들러 제거,
+   hdbcons/hdbnsutil 복제 모드 SYNC 통일, Q009(grep dw)·Q017(DB 탭)·Q058(messages 에 error 라인) 정정
+7. **AP2/DB2** — 전용 파일시스템 파생(`FS_AP2`/`FS_DB2`), 인스턴스 D01/NR 01·포트 3201/3301, `sapcontrol -nr` 검증,
+   Secondary `hdbsql` 접속 거부
+8. **기타** — `echo`·`cd ~`·`/root`·`/etc/passwd`, `ls -l` 난수 제거, localStorage 안전 래퍼, 빈 디렉터리 등록
+9. **검증 체계** — `tools/behavior-test.mjs`(32개: 퀴즈 82개 완주·힌트 버튼 전수 포함), `.github/workflows/ci.yml`,
+   `codex-review.mjs` 인자 검증, `.gitattributes` 에 mjs/yml LF, `LICENSE`(MIT) 추가
+10. **문서** — CLAUDE.md(파일 맵·핵심 함수·검증 절차), developer.md(단일 파일 전제 제거), README, SKILL.md
 
-3. **콘텐츠 정확도 — hdbnsutil** — (이번 커밋)
-   - `-sr_state` 출력 상단에 `online: true` 라인 추가 (primary/secondary), primary에 `operation mode: primary`
-
-4. **문서 현행화** — 커밋 `3499ca8` + (이번 커밋)
-   - CLAUDE.md: HA 모드/퀴즈 시스템/빌드·검증 명령어 섹션 추가, "미구현" 오류 정정
-   - codex-review.ps1 ExpectedQuizCount 기본값 77→82
-   - README 검수 현황 표(✅/⬜) + 근거 Note 번호 명기
-   - 다단계 파이프(3중 이상)는 이미 동작함을 확인 → "미구현" 오류 정정
-
-5. **MCP 도구 추가 활용** — `sap-cloud-alm` MCP로 SAP Notes/KBA 검색 가능
-   - 시뮬레이터 출력 검수에 활용 (본문은 요약 발췌까지 / 공식문서는 help.sap.com 직접 조회)
-   - 메모리 기록: `sap-cloud-alm-mcp`
-
-6. **투트랙 구조 전환** — 브랜치 `refactor/multi-file`
-   - index.html(4,167줄)을 css 1 + js 8 파일로 분할 (섹션 주석 경계 기준, 기계적 분할)
-   - `tools/build.py` 신설 — 다중 파일 → dist/index.html 단일 병합 (원본과 **바이트 동일** 검증)
-   - smoke.py 다중/단일 겸용 (`smoke.py [port] [dir]`), codex-review.mjs 외부 js 로드 지원
-   - .gitattributes LF 고정. 브라우저 실동작(명령/3중 파이프/퀴즈/HA) + smoke 2종 + codex 통과
+> 판단 근거 메모: `ps` 프로세스명, 정지 시 GRAY/Stopped, Secondary SQL 거부는 SAP 실무 관례 기준으로 반영했으며
+> Note 번호로 재검수하지는 않았다 (README 검수 현황 ⬜ 항목으로 등록).
 
 ---
 
@@ -68,11 +66,18 @@
 - [x] hdbcons 실행/퀴즈 힌트에 "프로덕션 주의" 경고 문구 추가
 - [x] hdbbackupcheck 명령어 추가 (암호화 백업 무결성 검증, SAP Note 2165194)
 
-### 1순위 — 실제 SAP 환경 출력 샘플 수집
-- [ ] NotebookLM 워크플로우 통해 실제 명령어 출력 샘플 확보
-  - 대상: sapcontrol GetProcessList, hdbnsutil -sr_state, tp showbuffer 등
-  - 방법: 서칭자 서브에이전트 → docs/references/ 저장 → index.html 반영
+### 1순위 — 브랜치 마무리
+- [ ] `fix/terminal-parsing-ha-state` 푸시 → PR 생성 → Codex 리뷰 → (사용자) 머지
+- [ ] 머지 후 GitHub Actions CI 첫 실행 결과 확인
 
+### 2순위 — 실제 SAP 환경 출력 샘플 수집
+- [ ] NotebookLM 워크플로우 통해 실제 명령어 출력 샘플 확보
+  - 대상: sapcontrol GetProcessList(정지 상태 포함), hdbnsutil -sr_state, tp showbuffer, ps 프로세스명, saposcol
+  - 방법: 서칭자 서브에이전트 → docs/references/ 저장 → js/ 소스 반영
+
+### 3순위 — 남은 개선 후보 (CLAUDE.md "남은 작업 후보" 참조)
+- [ ] DB2(Secondary) 전용 출력 확대, `;`/`&&` 명령 연결, 접근성(키보드 포커스), 출력 DOM 상한
+- [ ] 내용 없는 파일 채우기 (AP 42개 / DB 28개), 루트 구 문서 정리
 
 ---
 
@@ -80,7 +85,6 @@
 
 | 결정 | 이유 |
 |---|---|
-| 단일 index.html 유지 | 배포 편의 (GitHub Pages 등 정적 호스팅) |
 | **투트랙 구조 (2026-07 실행)** — 메인=다중 파일(css/+js/01~08), 단일 파일=build.py 산출물(dist/) | 유지보수성 + 파일 하나 배포 병행. 산출물은 기존 단일 파일과 바이트 동일 검증 완료 |
 | 줄바꿈 LF 고정 (.gitattributes) | build.py 바이트 동일성 보장, CRLF 경고 제거 |
 | Vanilla JS (라이브러리 금지) | 외부 의존성 없이 파일 하나로 완결 |
@@ -88,6 +92,10 @@
 | tp 세션 버퍼 (`window._tpBuffer`) | addtobuffer 후 showbuffer 일관성 보장 |
 | APP_VERSION 상수 | 배너/타이틀/서브텍스트 한 곳에서 관리 |
 | HA mode: activeServer 상태변수 | ap1/ap2/db1/db2 독립 플래그로 4-서버 토폴로지 시뮬레이션 |
+| 기동 상태는 `setSapState`/`setDbState` 로만 변경 | 서버별 플래그가 단일 진실 원천 — 화면용 `sapOn`/`dbOn` 은 파생값. 비동기 타이머·서버 전환 레이스 방지 |
+| AP2/DB2 파일시스템은 파생 생성 | AP1/DB1 데이터 한 벌만 유지보수하고 호스트·인스턴스명만 치환 (`_toAp2`/`_toDb2`) |
+| 파이프는 출력 캡처(`_capture`) 후 필터 | DOM 숨김 방식 대신 행 배열을 변환 — 다단계·`wc`·`head` 가 실제 셸과 같은 결과 |
+| 동작 테스트는 Node `vm` + 가짜 DOM | 무의존성 원칙 유지하면서 명령·퀴즈 동작을 CI 에서 검증 |
 
 ---
 
@@ -95,20 +103,22 @@
 
 ```
 sap-bc-terminal/
-├── index.html              ← 단일 앱 파일 (v0.100)
+├── index.html              ← 마크업 + css/js 참조 (다중 파일 메인)
+├── css/terminal.css
+├── js/01-state.js … 08-runtime.js   ← 소스 (파일 맵: CLAUDE.md)
+├── dist/index.html         ← 단일 파일 빌드 산출물 (직접 수정 금지)
+├── tools/
+│   ├── build.py            ← 다중 파일 → dist 병합 (--check)
+│   ├── codex-review.mjs/.ps1  ← 정적 리뷰
+│   └── behavior-test.mjs   ← 동작 테스트 (가짜 DOM)
+├── .github/workflows/ci.yml ← push/PR 검증
 ├── CLAUDE.md               ← 팀장 지침
 ├── SAVEPOINT.md            ← 이 파일 (세션 재개 기준점)
-├── PHASE3_DEV_TODO.md      ← Phase 3 선행 개발 상세 명세
 ├── AGENTS.md               ← Codex 리뷰어 역할 정의
+├── LICENSE                 ← MIT
 ├── .claude/
-│   ├── agents/
-│   │   ├── searcher.md
-│   │   ├── planner.md
-│   │   └── developer.md
-│   └── skills/
-│       └── run-sap-bc-terminal/
-│           ├── SKILL.md    ← smoke test 실행 방법 (48 checks)
-│           └── smoke.py    ← 자동 smoke test (python smoke.py)
+│   ├── agents/  (searcher.md / planner.md / developer.md)
+│   └── skills/run-sap-bc-terminal/  (SKILL.md, smoke.py — 48 checks)
 └── docs/
     ├── references/
     └── scenarios/
@@ -128,10 +138,12 @@ sap-bc-terminal/
 | v0.100 | 2026-06-04 | HA 퀴즈 개선 (haHint/onServer), HA001~HA005 신규 (82개 총) |
 | v0.100 | 2026-06-05 | 퀴즈 sapcontrol 정확도, README 메인테이너 리브랜딩, smoke test 48체크 |
 | v0.100 | 2026-06-30 | Q073/Q074 조기완료 버그픽스, dispstatus RED→YELLOW, hdbnsutil online 라인, 문서 현행화 |
+| v0.100 | 2026-07 | 투트랙 구조 전환 (다중 파일 메인 + build.py 단일 파일) |
+| v0.100 | 2026-12-31 | 전수 분석 이슈 11건 수정, 따옴표 인식 파서, HA 상태 setter, AP2/DB2 FS, behavior-test + CI |
 
 > 버전 체계: v1~v3은 프로토타입 마일스톤, 2026-06-03부터 APP_VERSION(v0.x) 체계.
 > v1.0 = 출력 전면 검수 완료 시점 (상세: CLAUDE.md 변경 이력 각주)
 
 ---
 
-*갱신: 2026-06-30 / 마일스톤 커밋: efa792b*
+*갱신: 2026-12-31 / 브랜치: fix/terminal-parsing-ha-state*

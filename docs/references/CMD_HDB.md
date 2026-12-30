@@ -6,7 +6,7 @@ SLES 15 SP4 / SAP HANA 2.0 SPS 06 (2.00.067)
 ## HDB info 실제 출력 (공식 문서 확인)
 
 ```
-HDB info for: s4hdb01adm
+HDB info for: s4hadm
   pid    ppid  %cpu vsz        rss        LstChg   command
 hdbdaemon is running (pid: 34765)
   34765     1   0.0  218772     12436      09:14:01  hdbdaemon --processname=hdbdaemon

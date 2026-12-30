@@ -211,7 +211,14 @@ python3 -m http.server 8080        # → http://localhost:8080  (multi-file main
 # after editing css/*.css or js/*.js, rebuild the single-file distribution
 python3 tools/build.py             # → dist/index.html
 python3 tools/build.py --check     # verify dist/index.html isn't stale (exit 1 if so)
+
+# verification (no test framework — Python/Node standard library only)
+python3 .claude/skills/run-sap-bc-terminal/smoke.py   # 48 structural checks
+node tools/codex-review.mjs . index.html 82           # static review
+node tools/behavior-test.mjs                          # runs real commands + all 82 quizzes on a fake DOM
 ```
+
+The same four checks run in GitHub Actions on every push/PR (`.github/workflows/ci.yml`).
 
 No npm install. No bundler. No backend.
 
@@ -228,7 +235,7 @@ Maintainer Request
 Team Lead (Claude Code — orchestrator)
     ├── Planner agent   →  docs/scenarios/    (scenario & learning design)
     ├── Searcher agent  →  docs/references/   (SAP/SUSE doc research)
-    └── Developer agent →  index.html         (implementation)
+    └── Developer agent →  js/ · css/ · index.html  (implementation → tools/build.py)
                                │
                                ▼
                     Codex PR Review (P0/P1 block merge)
@@ -267,6 +274,8 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 - ✅ `sapcontrol GetProcessList` 컬럼 순서 — 검증 완료 (`name, description, dispstatus, textstatus, starttime, elapsedtime, pid` · KBA 2237021 / 2610358)
 - ✅ `dispstatus` 값 — GREEN/YELLOW/GRAY로 교정 (RED는 비표준 · KBA 3303514 / 2237021)
 - ✅ `startsap` / `stopsap` — deprecated 안내 출력 (SAP Note 1763593 / 809477, sapcontrol 권장)
+- ⬜ OS 프로세스명(`dw.sapS4H_D00`, `ms.sapS4H_ASCS01`, `hdb.sapS4H_HDB00`), 정지 인스턴스의 `GetProcessList`(GRAY/Stopped), Secondary의 `hdbsql` 접속 거부 문구 — 실무 관례 기준으로 반영, Note 근거 추가 검수 필요
+- ⬜ `saposcol` 버전 표기 — SAP Host Agent 기준으로 재검수 필요
 - ⬜ `dpmon` 컬럼 레이아웃 — 추가 검수 필요 (직접 Note 근거 부족)
 - ⬜ `hdbnsutil -sr_state` 세부 라인 — HANA 버전별 차이 확인 가능
 - ⬜ HANA trace 파일 메시지 포맷 (`alert_*.trc`, `nameserver_*.trc`) — 정밀 검수 여지
@@ -283,6 +292,7 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 | v0.100 | 2026-06-03 | Version management, 9 new commands, Agent architecture, Codex integration |
 | v0.100 | 2026-06-03 | HA dual-server mode (AP1/AP2/DB1/DB2), 77 quizzes, `server` step type |
 | v0.100 | 2026-06-04 | HA quiz improvements: haHint/haInstruction, 5 HA-only quizzes (82 total) |
+| v0.100 | 2026-12-31 | Quote-aware command parser, real pipe filters (`head`/`tail`/`grep -c`/`wc`), working `>` redirection to `/tmp`, HA state-race fixes, per-server AP2/DB2 output, `sapcontrol -nr` validation, behavior tests + CI |
 
 > **Versioning note:** v1–v3 were prototype milestones (numbered per release day). Starting 2026-06-03 the project adopted the `APP_VERSION` scheme — `v0.x` marks the pre-1.0 phase; **v1.0 is reserved for the release whose command outputs have been fully audited against official SAP documentation** (see the verification checklist in [Contribution](#contribution)).
 
