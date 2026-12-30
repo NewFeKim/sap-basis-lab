@@ -499,7 +499,7 @@ const QUIZZES=[
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'saposcol -s 로 OS Collector 상태를 확인하세요.',expect:{type:'cmd',pattern:/^saposcol\s+-s$/i},hint:'saposcol -s',feedback:'OS Collector 상태가 표시되었습니다.'},
-      {instruction:'saposcol -d (dialog 모드)로 OS 자원 정보를 확인하세요. (실제 환경에서는 대화형 "Collector >" 프롬프트가 열립니다)',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
+      {instruction:'saposcol -d (dialog 모드)로 OS 자원 정보를 확인하세요. (실제 환경에서는 대화형 프롬프트가 열립니다 — help 로 명령 목록, exit 로 종료)',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
     ],
     freeform:{description:'saposcol 명령어로 CPU, 메모리, 디스크 사용 현황을 OS Collector에서 확인하세요.',goalState:{},hint:'saposcol -s → saposcol -d'},
   },
@@ -809,7 +809,7 @@ const QUIZZES=[
       {instruction:'② hdbnsutil -sr_state 로 Secondary 상태를 확인하세요.',expect:{type:'cmd',pattern:/hdbnsutil\s+(-{1,2})sr_state/i},hint:'hdbnsutil -sr_state',feedback:'Secondary mode: sync 상태가 출력되었습니다.'},
       {instruction:'③ HDB info 로 Secondary의 프로세스 상태를 확인하세요.',expect:{type:'cmd',pattern:/^HDB\s+info$/i},hint:'HDB info',feedback:'Secondary HANA 프로세스 목록이 출력되었습니다.'},
     ],
-    freeform:{description:'DB2(Secondary) 서버에서 복제 동기화 상태를 점검하세요.\nmode: sync, operation mode: secondary 가 출력되는지 확인합니다.',goalState:{},hint:'DB2 탭 → hdbnsutil -sr_state → HDB info'},
+    freeform:{description:'DB2(Secondary) 서버에서 복제 동기화 상태를 점검하세요.\nmode: sync, operation mode: logreplay 가 출력되는지 확인합니다.',goalState:{},hint:'DB2 탭 → hdbnsutil -sr_state → HDB info'},
   },
   {
     id:'HA003',title:'DB Failover 시뮬레이션',category:'Q. HA 이중화',difficulty:'고급',tab:'db',haOnly:true,

@@ -3,20 +3,24 @@
 ## 기준 환경
 SLES 15 SP4 / SAP HANA 2.0 SPS 06 (2.00.067)
 
-## HDB info 실제 출력 (공식 문서 확인)
+## HDB info 실제 출력 (KBA 2095794 본문 — SAP for Me 열람, 2026-12-31)
+
+`HDB info` 는 `<sid>adm` 소유 프로세스를 `ps fx` 트리로 보여준다. 전용 헤더("HDB info for:", "hdbdaemon is running")는 없다.
 
 ```
-HDB info for: s4hadm
-  pid    ppid  %cpu vsz        rss        LstChg   command
-hdbdaemon is running (pid: 34765)
-  34765     1   0.0  218772     12436      09:14:01  hdbdaemon --processname=hdbdaemon
-  34766 34765   0.3  2254188   1154232     09:14:03  hdbnameserver
-  34767 34765   0.1   487654    298432     09:14:05  hdbpreprocessor
-  34890 34765   0.2   876543    345678     09:14:07  hdbindexserver -port 30003
-  34892 34765   0.1   124512     51200     09:14:11  hdbwebdispatcher
+USER PID PPID %CPU VSZ RSS COMMAND
+<sid>adm <pid1>      1 … sapstart pf=/usr/sap/<SID>/SYS/profile/<SID>_HDB00_<hostname>
+<sid>adm <pid2> <pid1> …  \_ /usr/sap/<SID>/HDB00/<hostname>/trace/hdb.sap<SID>_HDB00 -d -nw -f /usr/sap/<SID>/HDB00/<hostname>/daemon.ini pf=/usr/sap/<SID>/SYS/profile/<SID>_HDB00_<hostname>
+<sid>adm <pid3> <pid2> …      \_ hdbnameserver
+<sid>adm <pid4>      1 … /usr/sap/<SID>/HDB00/exe/sapstartsrv pf=/usr/sap/<SID>/SYS/profile/<SID>_HDB00_<hostname> -D -u <sid>adm
 ```
 
-**✅ 현재 구현과 대체로 일치** (헤더 "hdbdaemon is running" 라인 없음 — 추가 가능)
+- HANA 데몬의 OS 프로세스명은 `hdbdaemon` 이 아니라 **`<DIR_HOME=…/trace>/hdb.sap<SID>_HDB<NR>`** — 프로파일이
+  `_HDB = $(DIR_HOME)/hdb.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)` 로 hdbdaemon 을 링크해 실행한다 (KBA 3588963, Note 3362295 의 sapstart.log).
+- `sapcontrol GetProcessList` 에서는 `hdbdaemon, HDB Daemon, …` 로 보인다 (KBA 2431472).
+- **✅ 반영: `HDB info`(헤더·트리·sapstart/sapstartsrv 행), `ps`(데몬 전체 경로, sapstart 부모 프로세스)** — 정지 시에는 sapstartsrv 와 셸만 남는다.
+- 이전 판의 "HDB info for: … / hdbdaemon is running (pid …) / hdbdaemon --processname=hdbdaemon" 형식은 근거가 없어 폐기했다.
+- 셸·`ps fx …` 자기 자신 행은 KBA 발췌에 없다(시뮬레이터가 덧붙인 것). `hdbstatisticsserver` 를 별도 프로세스로 두는 것도 미검수.
 
 ## HDB version 실제 출력 (공식 문서 확인)
 
@@ -39,39 +43,46 @@ HDB version info:
 - `compile host` → **추가 필요**
 - `compile type` → **추가 필요**
 
-## hdbnsutil -sr_state 실제 출력 (공식 문서 확인)
+## hdbnsutil -sr_state (SAP for Me KBA 본문 + help.sap.com 재검수 — 2026-12-31)
 
-### Primary 출력:
+### Primary — 블록 구성 (KBA 3193844, HANA 2.0 SPS04+)
 ```
 System Replication State
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
+online: true
+
 mode: primary
+operation mode: primary
 site id: 1
-site name: SITE_1
-active primary site: 1
-primary fully connected: true
-full sync: false
-primary time stamp: 2026-05-08 09:14:00.000000
-Replication mode of s4hdb01: PRIMARY
-Operation mode of s4hdb01: primary
+site name: <site>
 
-Host Mappings:
-~~~~~~~~~~~~~~
-
-s4hdb01 -> SITE_1 (s4hdb01)
-
-done.
+is source system: true
+is secondary/consumer system: false
+has secondaries/consumers attached: true
+is a takeover active: false
+is primary suspended: false
 ```
+(KBA 의 샘플은 suspend 상태라 `is primary suspended: true` 와 `SUSPEND PRIMARY ACTIVE` 줄이 있다)
 
-**⚠️ 현재 구현과 차이점:**
-- `site id`, `site name` 누락 → **추가 필요**
-- `active primary site` 누락 → **추가 필요**
-- `primary fully connected` 누락 → **추가 필요**
-- `full sync` 누락 → **추가 필요**
-- `primary time stamp` 누락 → **추가 필요**
-- `mode:` 값이 `PRIMARY` → **`primary` (소문자)로 수정 필요**
-- `Host Mappings` 섹션 구분선(`~~`) 형식 → **수정 필요**
+### Secondary — 블록 구성 (KBA 3110398)
+`mode: <sync|syncmem|async>` / `operation mode:` / `site id` / `site name` 다음에
+`is source system` · `is secondary/consumer system: true` · `has secondaries/consumers attached` · `is a takeover active` ·
+`active primary site: 1`, 빈 줄, `primary masters: <primary host>`, `done.`
+— nameserver 가 응답하지 않으면 `online: false`, `operation mode: unknown`, `is source system: unknown` 으로 나온다.
+`is primary suspended` 줄은 secondary 샘플에 없다.
+
+### Host Mappings (help.sap.com "Monitoring SAP HANA System Replication with hdbnsutil")
+`<현재 호스트> -> [<사이트명>] <해당 사이트 호스트>` 형식. `--sapcontrol=1` 에서는 `mapping/<host>=<site>/<host>`.
+오프라인 HANA 에서 실행하면 host mapping 이 표시되지 않는다 (Note 2315257).
+
+### 시뮬레이터 반영
+- **✅** 위 블록 구성·순서, Host Mappings 형식, 오프라인 시 `online: false`(+ unknown 값) 및 Host Mappings 생략
+- 이전 판의 `primary fully connected`, `full sync`, `primary time stamp`, `Replication mode of <host>: PRIMARY`,
+  `<host> -> SITE_1 (<host>)` 는 근거가 없어 제거했다. "HANA not running" 오류로 끝나던 동작도 수정.
+- **⬜** `Site Mappings` / `Tier of` / `Replication mode of <site>` / `Operation mode of <site>` / `Mapping:` 블록 —
+  Note·help.sap.com 에서 전체 샘플을 찾지 못함. HANA 2.0 실출력 형태를 따라 넣었으나 미검수.
+- **⬜** `hdbnsutil -sr_stateConfiguration` 출력 — 미검수(임의 형식).
 
 ## HDB start / HDB stop 실제 출력 (커뮤니티 확인)
 

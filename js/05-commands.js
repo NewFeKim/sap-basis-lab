@@ -257,7 +257,8 @@ const CMDS={
 
   ps(args){
     // 실제 SAP 프로세스명: sapstart 가 실행 파일을 dw.sap<SID>_<INST>(disp+work), ms.sap…(메시지 서버), ig.sap…(IGS) 로 띄운다 (KBA 2525902)
-    // enq.sap…(ENSA2 엔큐 서버)·hdb.sap…(HANA 데몬) 표기는 Note 근거 미확인
+    // ENSA2 엔큐 서버: 프로파일 _ENQ = enq.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME) (Note 2501860, KBA 3326532)
+    // HANA 데몬: sapstart 가 <DIR_HOME=…/trace>/hdb.sap<SID>_HDB<NR> 로 hdbdaemon 을 실행 (KBA 2095794 의 HDB info, KBA 3588963 프로파일)
     let procs;
     if(activeTab==='db'){
       const pf=`/usr/sap/S4H/SYS/profile/S4H_HDB00_${HOST}`;
@@ -265,7 +266,8 @@ const CMDS={
         {u:'root',  pid:1,     cpu:'0.0',mem:'0.0', cmd:'/sbin/init splash',always:true},
         {u:'root',  pid:512,   cpu:'0.0',mem:'0.0', cmd:'/usr/sbin/sshd -D',always:true},
         {u:'s4hadm',pid:34760, cpu:'0.1',mem:'0.2', cmd:`/usr/sap/S4H/HDB00/exe/sapstartsrv pf=${pf} -D -u s4hadm`,always:true},
-        {u:'s4hadm',pid:34765, cpu:'0.3',mem:'1.1', cmd:'hdb.sapS4H_HDB00 -d -nw -f /usr/sap/S4H/HDB00/'+HOST+'/daemon.ini pf='+pf},
+        {u:'s4hadm',pid:34758, cpu:'0.0',mem:'0.0', cmd:`sapstart pf=${pf}`},
+        {u:'s4hadm',pid:34765, cpu:'0.3',mem:'1.1', cmd:`/usr/sap/S4H/HDB00/${HOST}/trace/hdb.sapS4H_HDB00 -d -nw -f /usr/sap/S4H/HDB00/${HOST}/daemon.ini pf=${pf}`},
         {u:'s4hadm',pid:34766, cpu:'1.2',mem:'3.4', cmd:'hdbnameserver'},
         {u:'s4hadm',pid:34767, cpu:'0.4',mem:'0.9', cmd:'hdbpreprocessor'},
         {u:'s4hadm',pid:34890, cpu:'8.7',mem:'28.3',cmd:'hdbindexserver -port 30003'},
@@ -724,16 +726,20 @@ const CMDS={
         ],'wa');
         return;
       }
-      const wpStatus=dbOn?'GREEN':'YELLOW'; // sapcontrol dispstatus는 GREEN/YELLOW/GRAY만 존재 — DB 미연결 시 프로세스는 기동돼 있으나 YELLOW (SAP KBA 3303514/2237021)
-      const wpText=dbOn?'Running':'Waiting for DB';
+      // dispstatus 값은 GRAY/GREEN/YELLOW/RED 4종 (KBA 3601681). RED 는 HANA 서비스 기동 실패('RED, Stopped, , , -1' — KBA 2649558) 등에서 나오고,
+      // 정지된 NetWeaver 프로세스는 GRAY. 프로세스는 떠 있으나 정상이 아니면 YELLOW (KBA 3303514/2237021).
+      // disp+work 의 textstatus: 정상 = 'Running, Message Server connection ok, Dialog Queue time: 0.00 sec' (KBA 3468158 / 2265399).
+      // DB 접속 불가 = YELLOW 'DB connect without progress […]' (KBA 3415975 / 3435211 — 3415975 는 커널 796+ 기준 서식, 793 에서의 정확한 문구는 미확인).
+      const wpStatus=dbOn?'GREEN':'YELLOW';
+      const wpText=dbOn?'Running, Message Server connection ok, Dialog Queue time: 0.00 sec':'DB connect without progress [2 WPs/W0 = 31sec] <09:42:17>';
       apl(['OK',
         'name, description, dispstatus, textstatus, starttime, elapsedtime, pid',
-        `disp+work, Dispatcher,   ${wpStatus}, ${wpText}, 2026 04 23 06:20:11, 338:22:06, 28472`,
-        `igswd_mt,  IGS Watchdog, GREEN,       Running,   2026 04 23 06:20:13, 338:22:04, 28481`,
-        `gwrd,      Gateway,      GREEN,       Running,   2026 04 23 06:20:13, 338:22:04, 28483`,
-        `icman,     ICM,          GREEN,       Running,   2026 04 23 06:20:14, 338:22:03, 28490`,
+        `disp+work, Dispatcher, ${wpStatus}, ${wpText}, 2026 04 23 06:20:11, 338:22:06, 28472`,
+        `igswd_mt, IGS Watchdog, GREEN, Running, 2026 04 23 06:20:13, 338:22:04, 28481`,
+        `gwrd, Gateway, GREEN, Running, 2026 04 23 06:20:13, 338:22:04, 28483`,
+        `icman, ICM, GREEN, Running, 2026 04 23 06:20:14, 338:22:03, 28490`,
       ],dbOn?'':'wa');
-      if(!dbOn)ap('(WP가 DB 접속 대기 중 — DB 서버를 기동하십시오)','er');
+      if(!dbOn)ap('(WP가 DB 접속/재접속을 끝내지 못하는 상태 — DB 서버를 기동하십시오)','er');
     }else if(func==='GetSystemInstanceList'){
       apl(['OK',...sysRows()],sapOn?'su':'wa');
     }else if(func==='ParameterValue'){
@@ -864,38 +870,45 @@ const CMDS={
   },
 
   // saposcol — OS Collector. SAP Host Agent(7.22)가 구동하며 SAP 인스턴스 기동 여부와 무관하다.
-  //  옵션 의미·상태 리포트 형식: help.sap.com "Controlling SAPOSCOL from the Operating System" /
-  //  "Displaying the Collector Status". 버전 문자열(COLL …)은 7.22 기준 추정.
+  //  옵션 의미: Note 548699 / KBA 1630624·2180367 (-l/-k 는 사실상 obsolete — Host Agent 가 시작/정지).
+  //  상태 리포트(-s) 레이아웃: KBA 1439391 의 실제 출력. 버전 문자열 형식 "COLL xx.yy zzz - <플랫폼별>": Note 918279,
+  //  Linux 예시 KBA 2932766(721, IBM Power), 7.22 의 Linux saposcol 버전 v2.49~v2.52: Note 2240028.
+  //  x86_64 7.22 의 정확한 문자열은 Note 에 없어 위 근거로 조합한 값이다(추정).
   saposcol(args){
     if(window._saposcolOn===undefined)window._saposcolOn=true;
     const sub=args[0]||'';
-    const ver='COLL 22.10 722 - AMD/Intel x86_64 with Linux'; // (추정) 형식만 문서 기준
+    const ver='COLL 22.11 722 - v2.52, AMD/Intel x86_64 with Linux, 2023-06, 64 bit, single threaded, Non-Unicode'; // (추정) 위 주석 참조
     const pid=activeTab==='db'?'3391':'24315';
     if(sub==='-s'){
       if(!window._saposcolOn){
-        apl(['Status report ---------------------------------------------------------',
-          'Collector not running',
+        apl(['Collector Versions :',
+          `  dialog  : ${ver}`,
+          'Shared Memory       : attached',
+          'Collector           : not running',
           '(SAP Host Agent 를 기동하면 saposcol 도 함께 시작됩니다: /usr/sap/hostctrl/exe/saphostexec -restart)'],'wa');
         return;
       }
       apl([
-        'Status report ---------------------------------------------------------',
-        'Versions of collectors',
-        `  running   ${ver}`,
-        `  dialog    ${ver}`,
-        'Shared Memory          attached',
-        'Number of records      1958',
-        'Active Flag            active (01)',
-        `operating system       Linux ${HOST} 5.14.21-150400.24.81-default x86_64`,
-        `collector PID          ${pid}`,
-        'Collector              running',
-        'starttime coll.        Thu Apr 23 06:19:40 2026',
-        'collecting intervall   10 sec (next delay).',
-        'Collector in IDLE - mode ?  NO',
+        'Collector Versions :',
+        `  running : ${ver}`,
+        `  dialog  : ${ver}`,
+        'Shared Memory       : attached',
+        'Number of records   : 5023',
+        'Active Flag         : active (01)',
+        `Operating System    : Linux ${HOST} 5.14.21-150400.24.81-default x86_64`,
+        `Collector PID       : ${pid}`,
+        'Collector           : running',
+        'Start time coll.    : Thu Apr 23 06:19:40 2026',
+        'Current Time        : Thu May  7 08:41:57 2026',
+        'Last write access   : Thu May  7 08:41:51 2026',
+        'Last Read  Access   : Thu May  7 08:41:40 2026',
+        'Collection Interval : 10 sec (next delay).',
+        'Trace level             : 2',
+        'Collector in IDLE - mode ? : NO',
       ],'su');
-      ap('(running / dialog 버전이 다르면 구버전 collector 가 떠 있는 것 — 두 줄이 같아야 정상)','mu');
+      ap('(점검: running/dialog 버전이 같은지, Last write access 가 Current Time 보다 Collection Interval 이상 뒤처지지 않는지 — KBA 2179983)','mu');
     }else if(sub==='-v'){
-      ap(`saposcol version ${ver}`);
+      ap(`SAPOSCOL version  ${ver}`);
       ap('(saposcol 은 SAP 커널이 아니라 SAP Host Agent 7.22 에 포함됩니다)','mu');
     }else if(sub==='-l'){
       if(window._saposcolOn){ap(`saposcol already running (PID ${pid})`,'wa');return;}
@@ -911,7 +924,8 @@ const CMDS={
       ap('(권장: OS 프롬프트 대신 SAP Host Agent 로 시작/정지)','mu');
     }else if(sub==='-d'||sub==='-m'||sub==='-o'){
       if(!window._saposcolOn){ap('saposcol: collector is not running — no data in shared memory','er');return;}
-      if(sub==='-d')ap('(saposcol -d 는 대화형 dialog 모드입니다 — 실제로는 "Collector >" 프롬프트에서 dump cpu all / dump memory all / quit 를 입력합니다. 아래는 요약 스냅샷)','mu');
+      if(sub==='-d')ap('(saposcol -d 는 대화형 dialog 모드입니다 — 실제로는 프롬프트에서 help(명령 목록)·stat(상태/트레이스 레벨)·exit 를 입력합니다 (Note 548699, KBA 2179983). 아래는 요약 스냅샷)','mu');
+      if(sub==='-m')ap('(saposcol -m: 직전 수집 주기에 모은 데이터를 출력 — KBA 2179983. 아래는 요약 스냅샷)','mu');
       const db=activeTab==='db';
       apl([
         `SAP OS Collector — data from shared memory (${HOST})`,
@@ -927,11 +941,12 @@ const CMDS={
       ]);
     }else{
       apl([
-        'usage: saposcol <option>',
-        '  -l  start collector          -k  stop collector',
-        '  -s  status of collector      -v  version of collector',
-        '  -d  dialog mode              -m  current data from shared memory',
-        '  -o  all collected data       -h  this help',
+        '* Usage:  saposcol -l: Start OS Collector',
+        '*         saposcol -k: Stop  OS Collector',
+        '*         saposcol -d: OS Collector Dialog Mode',
+        '*         saposcol -s: OS Collector Status',
+        '*         saposcol -v: OS Collector Version',
+        '*         saposcol -m / -o: data from shared memory (last interval / all)',
       ],'wa');
     }
   },
@@ -976,18 +991,28 @@ const CMDS={
         },600);
       },500);
     }else if(sub==='info'){
-      if(!dbOn){ap('HANA system is not running','er');return;}
-      apl([
-        `HDB info for: s4hadm`,
-        `  pid    ppid  %cpu vsz        rss        LstChg   command`,
-        `hdbdaemon is running (pid: 34765)`,
-        `  34765  1     0.0  218772     12436      09:14:01  hdbdaemon --processname=hdbdaemon`,
-        `  34766  34765 0.3  2254188    1154232    09:14:03  hdbnameserver`,
-        `  34767  34765 0.1  487654     298432     09:14:05  hdbpreprocessor`,
-        `  34890  34765 8.7  18874368   9437184    09:14:07  hdbindexserver -port 30003`,
-        `  34891  34765 0.2  512344     198432     09:14:09  hdbstatisticsserver`,
-        `  34892  34765 0.1  124512     51200      09:14:11  hdbwebdispatcher`,
-      ]);
+      // HDB info 는 <sid>adm 소유 프로세스를 `ps fx` 트리로 보여준다 — 형식은 KBA 2095794 의 실제 출력 기준.
+      // HANA 가 정지해 있어도 명령 자체는 동작하며 sapstartsrv 와 셸만 남는다.
+      const pf=`/usr/sap/S4H/SYS/profile/S4H_HDB00_${HOST}`;
+      const row=(pid,ppid,cpu,vsz,rss,cmd)=>'s4hadm   '+String(pid).padStart(6)+String(ppid).padStart(7)+String(cpu).padStart(5)+String(vsz).padStart(10)+String(rss).padStart(9)+' '+cmd;
+      const rows=[
+        'USER        PID   PPID %CPU       VSZ      RSS COMMAND',
+        row(39981,39980,'0.0',15364,5120,'-bash'),
+        row(40112,39981,'0.0',11788,3404,' \\_ /bin/sh /usr/sap/S4H/HDB00/HDB info'),
+        row(40143,40112,'0.0',13904,3660,'     \\_ ps fx -U s4hadm -o user:8,pid:8,ppid:8,pcpu:5,vsz:10,rss:10,args'),
+      ];
+      if(dbOn)rows.push(
+        row(34758,1,'0.0',20036,1500,`sapstart pf=${pf}`),
+        row(34765,34758,'0.3',815272,294984,` \\_ /usr/sap/S4H/HDB00/${HOST}/trace/hdb.sapS4H_HDB00 -d -nw -f /usr/sap/S4H/HDB00/${HOST}/daemon.ini pf=${pf}`),
+        row(34766,34765,'1.2',6550116,1154232,'     \\_ hdbnameserver'),
+        row(34767,34765,'0.4',487654,298432,'     \\_ hdbpreprocessor'),
+        row(34890,34765,'8.7',18874368,9437184,'     \\_ hdbindexserver -port 30003'),
+        row(34891,34765,'0.2',512344,198432,'     \\_ hdbstatisticsserver'),
+        row(34892,34765,'0.1',124512,51200,'     \\_ hdbwebdispatcher'),
+      );
+      rows.push(row(34760,1,'0.1',223364,89752,`/usr/sap/S4H/HDB00/exe/sapstartsrv pf=${pf} -D -u s4hadm`));
+      apl(rows);
+      if(!dbOn)ap('(hdb.sap… 데몬과 hdb* 서비스가 없습니다 — HANA 정지 상태. sapstartsrv 만 남아 있습니다)','wa');
     }else if(sub==='version'){
       apl([
         'HDB version info:',
@@ -1618,60 +1643,59 @@ const CMDS={
     const sub=args[0]||'';
     const isPrimary=activeServer!=='db2';
     if(sub==='-sr_state'||sub==='--sr_state'){
-      if(!dbOn){ap('hdbnsutil: HANA not running','er');return;}
-      if(isPrimary){
-        apl([
-          'System Replication State',
-          '~~~~~~~~~~~~~~~~~~~~~~~~',
-          '',
-          'online: true',
-          '',
-          'mode: primary',
-          'operation mode: primary',
-          'site id: 1',
-          'site name: SITE_1',
-          'active primary site: 1',
-          'primary fully connected: true',
-          'full sync: false',
-          'primary time stamp: 2026 04 23 06:20:01',
-          `Replication mode of ${HOST}: PRIMARY`,
-          `Operation mode of ${HOST}: primary`,
-          '',
-          'Host Mappings:',
-          '~~~~~~~~~~~~~~',
-          '',
-          `${HOST} -> SITE_1 (${HOST})`,
-          `${DB2_HOST} -> SITE_2 (${DB2_HOST})`,
-          '',
-          'done.',
-        ]);
-      }else{
-        apl([
-          'System Replication State',
-          '~~~~~~~~~~~~~~~~~~~~~~~~',
-          '',
-          'online: true',
-          '',
-          'mode: sync',
-          'site id: 2',
-          'site name: SITE_2',
-          'active primary site: 1',
-          'primary fully connected: true',
-          'full sync: false',
-          'operation mode: logreplay',
-          `Replication mode of ${HOST}: SYNC`,
-          `Operation mode of ${HOST}: secondary`,
-          'secondary fully connected: true',
-          '',
-          'Host Mappings:',
-          '~~~~~~~~~~~~~~',
-          '',
-          `${HOST} -> SITE_2 (${HOST})`,
-          `${DB_HOST} -> SITE_1 (${DB_HOST})`,
-          '',
-          'done.',
-        ],'in');
-      }
+      // 레이아웃 근거: Primary = KBA 3193844, Secondary = KBA 3110398 (online/mode/operation mode/site/is … 블록),
+      //  Host Mappings 의 '<host> -> [<site>] <host>' 형식 = help.sap.com "Monitoring SAP HANA System Replication with hdbnsutil".
+      //  오프라인에서도 실행되며 online: false 로 나오고 Host Mappings 는 표시되지 않는다 (Note 2315257).
+      //  Site Mappings 이하 블록은 Note 근거 미확보(HANA 2.0 실출력 형태를 따른 것 — docs/references/CMD_HDB.md ⬜).
+      const me=isPrimary?'SITE_1':'SITE_2', peer=isPrimary?'SITE_2':'SITE_1';
+      const peerHost=isPrimary?DB2_HOST:DB_HOST;
+      const u=v=>dbOn?v:'unknown';
+      const lines=[
+        'System Replication State',
+        '~~~~~~~~~~~~~~~~~~~~~~~~',
+        '',
+        `online: ${dbOn}`,
+        '',
+        `mode: ${isPrimary?'primary':'sync'}`,
+        `operation mode: ${u(isPrimary?'primary':'logreplay')}`,
+        `site id: ${isPrimary?1:2}`,
+        `site name: ${me}`,
+        '',
+        `is source system: ${u(isPrimary)}`,
+        `is secondary/consumer system: ${!isPrimary}`,
+        `has secondaries/consumers attached: ${u(isPrimary)}`,
+        'is a takeover active: false',
+      ];
+      if(isPrimary)lines.push('is primary suspended: false');
+      else lines.push('active primary site: 1','',`primary masters: ${DB_HOST}`);
+      if(dbOn)lines.push(
+        '',
+        'Host Mappings:',
+        '~~~~~~~~~~~~~~',
+        '',
+        `${HOST} -> [${peer}] ${peerHost}`,
+        `${HOST} -> [${me}] ${HOST}`,
+        '',
+        '',
+        'Site Mappings:',
+        '~~~~~~~~~~~~~~',
+        'SITE_1 (primary/primary)',
+        '    |---SITE_2 (sync/logreplay)',
+        '',
+        'Tier of SITE_1: 1',
+        'Tier of SITE_2: 2',
+        '',
+        'Replication mode of SITE_1: primary',
+        'Replication mode of SITE_2: sync',
+        '',
+        'Operation mode of SITE_1: primary',
+        'Operation mode of SITE_2: logreplay',
+        '',
+        'Mapping: SITE_1 -> SITE_2',
+      );
+      lines.push('','done.');
+      apl(lines,dbOn?(isPrimary?'':'in'):'wa');
+      if(!dbOn)ap('(HANA 정지 상태 — online: false, Host Mappings 는 표시되지 않습니다)','mu');
     }else if(sub==='-sr_stateConfiguration'||sub==='--sr_stateConfiguration'){
       if(!dbOn){ap('hdbnsutil: HANA not running','er');return;}
       if(isPrimary){

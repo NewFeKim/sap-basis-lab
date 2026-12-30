@@ -141,15 +141,16 @@ ls, cd (`~` 지원), cat, vi/vim, less/more, head, tail/-f, grep (-c 포함), fi
 
 **남은 작업 후보:**
 - DB2 에서의 세부 명령(`hdbbackupdiag`, `M_*` 뷰 등)은 Primary 값 그대로 — Secondary 전용 출력 미구현
-- 근거 미확인(추정) 표기: `enq.sap…`/`hdb.sap…` 프로세스명, `saposcol` 7.22 버전 문자열, `dispstatus` RED 존재 여부 → `docs/references/CMD_sapcontrol.md`·`CMD_saposcol.md` 의 ⬜ 항목 (SAP for Me 로그인 후 KBA 본문으로 재검수)
+- 근거 미확인(추정) 표기: `saposcol` x86_64·7.22 버전 문자열과 `-l`/`-k`/`-d`/`-m` 실제 출력, `DB connect without progress` 의 커널 793 서식, `startsap` 의 DB 확인 줄 미반영, HANA 서비스 기동 실패(RED) 시나리오 미구현 → `docs/references/CMD_*.md` 의 ⬜ 항목
 - 명령 연결(`;`, `&&`), `awk`/`sed`/`cut` 파이프 필터 미지원
 - 접근성: 탭·힌트·퀴즈 버튼이 `<span onclick>` (키보드 포커스 불가), 출력 DOM 무제한 누적
 - 내용 없는 파일 다수 (AP 62개 중 42개 / DB 44개 중 28개 — `cat` 시 "(파일 내용 없음)")
 - 루트의 구 문서(`SAP_TERMINAL_PROJECT.md`, `docs_to_verify.txt`, `sapcontrol_error_guide.md`, `PHASE3_DEV_TODO.md`) 정리
 
 **콘텐츠 정확도(실환경 검수) 후보:**
-- `dpmon` 컬럼 레이아웃 — 직접 SAP Note 근거가 약해 추가 검수 필요
-- `hdbnsutil -sr_state` 세부 라인 — HANA 버전별 차이 추가 확인 가능
+- `dpmon` — 7.40 SP2 에서 출력 형식 변경(Note 42074), 변경 후 표 샘플은 Note 에 없음 (메뉴 방식 미구현)
+- `hdbnsutil -sr_state` 의 Site Mappings 이하 블록, `-sr_stateConfiguration` 출력 — 전체 샘플 근거 미확보
+- `HDB info`/`ps` 의 `hdbstatisticsserver` 별도 프로세스 표기 — 미검수
 
 > 참고: 아래는 모두 **구현 완료**됨 (과거 "미구현" 표기는 오류였음):
 > - Phase 3 퀴즈 시스템 / diskFullSim·memLowSim / telnet·journalctl·resolv.conf
@@ -418,6 +419,7 @@ FS_AP['/경로'] = ['파일명', '다른파일'];
 | v0.100 | 2026-06 | OS 명령어 4종(telnet/journalctl/resolv.conf/alert_*.trc), hdbcons 경고·hdbbackupcheck 추가 |
 | v0.100 | 2026-06 | UI 전면 개편: 반응형 white-tone, 폰트 크기 조절, Star 버튼, 수동 완료 버튼, GitHub Pages 배포 |
 | v0.100 | 2026-07 | 투트랙 구조 전환 — 다중 파일 메인(css 1 + js 8) + `tools/build.py` 단일 파일 빌드 |
+| v0.100 | 2026-12-31 | SAP for Me(aside) KBA 본문 재검수: `HDB info`·`ps` 데몬 행(`hdb.sap…`), `saposcol -s` 레이아웃, `disp+work` textstatus, `hdbnsutil -sr_state` 재작성, dispstatus RED 서술 정정 |
 | v0.100 | 2026-12-31 | 전수 분석 이슈 11건 수정: 따옴표 인식 파서, 파이프 필터 실동작, 리다이렉션 실기록, HA 상태 레이스(setSapState/setDbState), 퀴즈 initialState 유실, 힌트 버튼 `\"` SyntaxError(10개), netstat/lsof 상태 연동, DB 사용자 s4hadm·커널 793 통일, AP2/DB2 전용 FS·`-nr` 검증, `behavior-test.mjs` + GitHub Actions CI |
 
 > **버전 체계 각주:** v1~v3은 초기 프로토타입 마일스톤 번호(릴리스 일자 단위)이고,

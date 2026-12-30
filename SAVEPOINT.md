@@ -13,7 +13,7 @@
 | **작업 브랜치** | `fix/terminal-parsing-ha-state` (main 미병합 · 로컬 커밋 · 푸시/PR 전) |
 | **최신 작업** | 전수 분석 이슈 11건 수정 + 동작 테스트/CI 도입 (2026-12-31) |
 | **갱신 날짜** | 2026-12-31 |
-| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 33/33 · 브라우저 수동 확인(콘솔 에러 없음) |
+| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 36/36 · 브라우저 수동 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
 
 ---
@@ -47,7 +47,16 @@
     KBA 공개 프리뷰 + help.sap.com 으로 확인. 정지 시 GRAY/Stopped(KBA 3800178/1984140), NIECONN_REFUSED(KBA 1916333),
     프로세스명 dw/ms/ig.sap…(KBA 2525902), Secondary hdbsql -10709(KBA 3562151) 근거 확보.
     `saposcol` 을 문서 기준으로 재작성(Host Agent 소속, -d=dialog 모드). 결과는 `docs/references/CMD_*.md` 에 기록
-    - 미확인으로 남은 것: `enq.sap…`/`hdb.sap…` 표기, saposcol 7.22 버전 문자열, dispstatus RED 존재 여부
+    - 미확인으로 남은 것: `enq.sap…`/`hdb.sap…` 표기, saposcol 7.22 버전 문자열, dispstatus RED 존재 여부 → 아래 12 에서 해소
+12. **SAP for Me 본문 재검수 (aside 로그인 상태)** — KBA·Note 본문으로 ⬜ 항목 확인 후 반영
+    - `enq.sap<SID>_<INST>` (Note 2501860, KBA 3326532) 확인 — 코드 유지. HANA 데몬은 `…/trace/hdb.sap<SID>_HDB<NR>` (KBA 2095794):
+      `ps` 에 전체 경로·`sapstart` 부모 추가, **`HDB info` 를 실제 `ps fx` 트리 형식으로 재작성**(정지 시에도 동작)
+    - dispstatus 는 GRAY/GREEN/YELLOW/RED 4종 (KBA 3601681) — "RED 는 비표준" 서술 정정. RED 는 HANA 서비스 기동 실패에서 발생
+    - `saposcol -s` 를 KBA 1439391 레이아웃으로, `-v`/usage 문구 교정. x86_64·7.22 버전 문자열은 여전히 추정
+    - `disp+work` textstatus: 정상 `Running, Message Server connection ok, Dialog Queue time: 0.00 sec`, DB 정지 YELLOW
+      `DB connect without progress […]` (근거 없는 `Waiting for DB` 제거)
+    - `hdbnsutil -sr_state` 를 KBA 3193844/3110398 + help.sap.com 형식으로 재작성(오프라인 `online: false`)
+    - `dpmon` 은 7.40 SP2 이후 형식 샘플이 Note 에 없어 미변경. behavior-test 33 → 36
 
 ---
 

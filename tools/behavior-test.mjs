@@ -206,11 +206,28 @@ test('커널 릴리스 표기 793 통일 (753 잔존 없음: saposcol 제외)', 
   ok(has(s.run('head -1 /usr/sap/S4H/D00/work/dev_w0'), /release: "793"/));
 });
 
+test('HANA 데몬 프로세스명 hdb.sap<SID>_HDB<NR> — ps / HDB info (KBA 2095794 형식)', () => {
+  const s = createSim(); s.api.switchServer('db1');
+  const daemon = /\/usr\/sap\/S4H\/HDB00\/s4hdb01\/trace\/hdb\.sapS4H_HDB00 -d -nw -f \/usr\/sap\/S4H\/HDB00\/s4hdb01\/daemon\.ini pf=\/usr\/sap\/S4H\/SYS\/profile\/S4H_HDB00_s4hdb01/;
+  ok(has(s.run('ps -ef'), daemon) && has(s.run('ps -ef'), /sapstart pf=/));
+  const info = s.run('HDB info');
+  ok(/^USER\s+PID\s+PPID\s+%CPU\s+VSZ\s+RSS\s+COMMAND$/.test(info[0]), 'HDB info 헤더');
+  ok(has(info, daemon) && has(info, /\\_ hdbnameserver/) && has(info, /sapstartsrv pf=.* -D -u s4hadm/));
+  s.run('HDB stop'); s.flush();
+  const stopped = s.run('HDB info');
+  ok(!has(stopped, /hdb\.sapS4H_HDB00/) && !has(stopped, /hdbnameserver/), '정지 후에는 데몬·서비스 행이 없어야 함');
+  ok(has(stopped, /sapstartsrv pf=/), 'sapstartsrv 는 정지 후에도 남는다');
+  ok(!has(s.run('ps -ef'), /hdb\.sapS4H_HDB00|sapstart pf=/));
+});
+
 test('saposcol: Host Agent 소속 — SAP 정지와 무관, -k/-l 로 상태 전환', () => {
   const s = createSim();
   s.run('stopsap'); s.flush();
-  ok(has(s.run('saposcol -s'), /Collector\s+running/), 'SAP 정지 중에도 saposcol 은 동작');
-  ok(has(s.run('saposcol -s'), /running\s+COLL .* 722/) && has(s.run('saposcol -s'), /dialog\s+COLL/));
+  ok(has(s.run('saposcol -s'), /Collector\s+: running/), 'SAP 정지 중에도 saposcol 은 동작');
+  // 상태 리포트 레이아웃: KBA 1439391 (Collector Versions / running / dialog / Last write access …)
+  ok(has(s.run('saposcol -s'), /^Collector Versions :/) && has(s.run('saposcol -s'), /running : COLL .* 722/) && has(s.run('saposcol -s'), /dialog\s+: COLL/));
+  ok(has(s.run('saposcol -s'), /Last write access\s+:/) && has(s.run('saposcol -s'), /Collection Interval :/));
+  ok(has(s.run('saposcol -v'), /^SAPOSCOL version\s+COLL/));
   s.run('saposcol -k');
   ok(has(s.run('saposcol -s'), /not running/));
   s.run('saposcol -l');
@@ -239,6 +256,14 @@ test('sapcontrol GetProcessList: 정지 시 GRAY/Stopped (접속 거부 아님)'
   const r = s.run('sapcontrol -nr 00 -function GetProcessList');
   ok(has(r, /disp\+work.*GRAY, Stopped, , , 28472/) && !has(r, /NIECONN/), r.join(' / ')); // KBA 3800178 형식
   ok(has(s.run('sapcontrol -nr 00 -function ABAPGetWPTable'), /NIECONN_REFUSED/));
+});
+test('sapcontrol GetProcessList: disp+work textstatus (정상 GREEN / DB 정지 YELLOW — Waiting for DB 문구 없음)', () => {
+  const s = createSim();
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /^disp\+work, Dispatcher, GREEN, Running, Message Server connection ok, Dialog Queue time: 0\.00 sec, /));
+  s.api.switchServer('db1'); s.run('HDB stop'); s.flush(); s.api.switchServer('ap1');
+  const r = s.run('sapcontrol -nr 00 -function GetProcessList');
+  ok(has(r, /^disp\+work, Dispatcher, YELLOW, DB connect without progress /), r.join(' / ')); // KBA 3415975 / 3435211
+  ok(!/Waiting for DB/.test(bundle), '근거 없는 textstatus "Waiting for DB" 가 남아 있음');
 });
 test('sapcontrol -nr 검증: 없는 인스턴스 번호는 접속 거부', () => {
   const s = createSim();
@@ -289,6 +314,22 @@ test('AP2: 인스턴스 D01 / NR 01 / 자체 프로파일·포트', () => {
   ok(has(s.run('grep rdisp/mshost /usr/sap/S4H/SYS/profile/S4H_D01_s4happ02'), /= s4happ01$/), '메시지 서버 호스트는 AP1 유지');
   s.run('sapcontrol -nr 01 -function Stop'); s.flush();
   eq(s.state().ap2On, false); eq(s.state().ap1On, true);
+});
+test('hdbnsutil -sr_state: Primary/Secondary 레이아웃 (KBA 3193844 / 3110398), 오프라인은 online: false', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db1');
+  const p = s.run('hdbnsutil -sr_state');
+  for (const re of [/^online: true$/, /^mode: primary$/, /^operation mode: primary$/, /^site id: 1$/, /^is source system: true$/,
+    /^is secondary\/consumer system: false$/, /^has secondaries\/consumers attached: true$/, /^is a takeover active: false$/,
+    /^is primary suspended: false$/, /^s4hdb01 -> \[SITE_2\] s4hdb02$/, /^s4hdb01 -> \[SITE_1\] s4hdb01$/, /^done\.$/]) ok(has(p, re), 'primary: ' + re);
+  s.api.switchServer('db2');
+  const q = s.run('hdbnsutil -sr_state');
+  for (const re of [/^online: true$/, /^mode: sync$/, /^operation mode: logreplay$/, /^site id: 2$/, /^is source system: false$/,
+    /^is secondary\/consumer system: true$/, /^active primary site: 1$/, /^primary masters: s4hdb01$/, /^s4hdb02 -> \[SITE_1\] s4hdb01$/]) ok(has(q, re), 'secondary: ' + re);
+  ok(!has(q, /is primary suspended/));
+  s.run('HDB stop'); s.flush();
+  const off = s.run('hdbnsutil -sr_state');
+  ok(has(off, /^online: false$/) && has(off, /^operation mode: unknown$/) && has(off, /^mode: sync$/));
+  ok(!has(off, /^Host Mappings:/), '오프라인에서는 Host Mappings 없음');
 });
 test('DB2(Secondary): hdbsql 거부, 복제 모드 SYNC 일관', () => {
   const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db2');

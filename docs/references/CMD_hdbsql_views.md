@@ -41,22 +41,16 @@ SAP HANA 2.0 SPS 06+
 SAP HANA 2.0에서 존재하지 않거나 이름이 다를 수 있음.  
 → NotebookLM으로 실제 HANA Admin Guide에서 확인 필요
 
-## dpmon 컬럼 (공식 문서 확인)
+## dpmon (SAP for Me Note 본문 재검수 — 2026-12-31)
 
-```
-No  Ty   Pid    Status  Reason  Start  Err  Sem  CPU   Time  Program  Cl   User
-```
+- 호출: `dpmon pf=<인스턴스 프로파일>` → **메뉴 방식** (Note 42074). 경로 예: `m`(menu) → `l`(work-process-admin-table, long) → `e`(snapshot) (KBA 3122914, 2640476)
+- **NetWeaver 7.40 SP2 에서 dpmon 출력 형식이 바뀌었다** (Note 42074). 바뀐 뒤의 표 샘플은 Note 에서 찾지 못했다.
+- 구형식 헤더 (Note 158061, 871059): `No Ty. Pid    Status  Cause Start Err Sem CPU   Time  Program  Cl Us`
+- 변형 (Note 2190021): `No Type  Pid    Status  Cause Start Rstr  Err Time Cl  SemR SemL`
+- 같은 정보를 sapcontrol 로 볼 때: `No, Typ, Pid, Status, Reason, Start, Err, Sem, Cpu, Time, Program, Client, User, Action, Table` (KBA 2791392 — `ABAPGetWPTable`, ✅ 구현 일치)
 
-컬럼 설명:
-- **No**: Work process 번호
-- **Ty**: 유형 (DIA/UPD/ENQ/BTC/SPO/UP2)
-- **Pid**: 프로세스 ID
-- **Status**: 상태 (Running/Wait/Ended/PRIV/Hold)
-- **Reason**: 대기 이유
-- **CPU**: CPU 사용 시간
-- **Time**: 경과 시간
-
-**✅ 현재 구현과 컬럼 구조 일치**
+**⬜ 시뮬레이터의 dpmon** 은 메뉴 없이 표를 바로 출력하고 `Cause` 컬럼이 없으며 상단 배너(`DPMON — SID: …`)는 임의 표기다.
+기준 커널(793)의 실제 화면은 Note 로 확인되지 않아 그대로 두었다. 이전 판의 "공식 문서 확인 / 컬럼 구조 일치" 서술은 근거(개인 블로그)가 약해 철회.
 
 ## 출처
 - https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/20c4f3a175191014b4a3e79aada4fd95.html (M_SERVICES)
