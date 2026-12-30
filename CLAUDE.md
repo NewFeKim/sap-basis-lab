@@ -66,12 +66,12 @@ python .claude/skills/run-sap-bc-terminal/smoke.py          # 다중 파일(루�
 python .claude/skills/run-sap-bc-terminal/smoke.py 19086 dist  # 단일 파일(dist) 검사
 
 # 정적 리뷰 (Codex) — JS 구문/태그 균형/퀴즈 개수/빈 goalState/파이프 검증 등
-.\tools\codex-review.ps1 -ExpectedQuizCount 82      # PowerShell (외부 js 자동 포함)
-node tools/codex-review.mjs . index.html 82          # 동일 검사 (bash/CI)
+.\tools\codex-review.ps1 -ExpectedQuizCount 100     # PowerShell (외부 js 자동 포함)
+node tools/codex-review.mjs . index.html 100         # 동일 검사 (bash/CI)
 # 결과: .ai-collab/CODEX_REVIEW_REPORT.md  (exit 0=clean, 1=Low/Med, 2=High)
 
 # 동작 테스트 — 가짜 DOM 위에서 js/01~08 을 실제로 실행 (Node 표준 모듈만, 브라우저 불필요)
-node tools/behavior-test.mjs        # 파싱·파이프·리다이렉션 / 상태 일관성 / HA / 퀴즈 82개 완주 / 데이터 정합성 / 힌트 버튼
+node tools/behavior-test.mjs        # 파싱·파이프·명령 연결 / 상태 일관성 / HA·테이크오버 / 장애 주입 / 퀴즈 100개 완주 / 데이터 정합성 / 힌트 버튼
 node tools/behavior-test.mjs -v     # 통과 항목도 출력 (exit 0=전부 통과, 1=실패)
 ```
 
@@ -81,7 +81,7 @@ node tools/behavior-test.mjs -v     # 통과 항목도 출력 (exit 0=전부 통
 
 > **검증 역할 분담:** smoke/codex-review 는 "소스에 있는가"(구조), behavior-test 는 "실행하면 맞게 동작하는가"(동작).
 > 명령·퀴즈·힌트 버튼을 수정하면 behavior-test 를 반드시 실행하고, 새 동작은 테스트에도 추가한다.
-> 퀴즈 개수(현재 82)를 바꾸면 `codex-review`의 기대값 인자와 behavior-test 의 개수 검사를 함께 갱신한다.
+> 퀴즈 개수(현재 100, HA 전용 10)를 바꾸면 `codex-review`의 기대값(기본값·`ci.yml`·`.ps1`)과 behavior-test 의 `QUIZ_TOTAL`/`QUIZ_HA` 를 함께 갱신한다.
 > jest 등 외부 테스트 프레임워크는 사용하지 않는다 (무의존성 원칙).
 
 ---
@@ -96,43 +96,53 @@ node tools/behavior-test.mjs -v     # 통과 항목도 출력 (exit 0=전부 통
 - AP 서버(s4happ01) + DB 서버(s4hdb01) 탭 전환 시뮬레이터
 - 탭별 독립 파일시스템(FS_AP/FS_DB), 파일 내용(FILES_AP/FILES_DB), 상태 변수
 - 명령행 파서: 따옴표 인식 토크나이저(`tokenize`) — `"…"`/`'…'` 는 한 토큰, 따옴표 제거 후 핸들러에 전달
-- 파이프(|): 주 명령 출력을 캡처해 필터를 순차 적용 — `grep [-i|-v|-c|-n]`, `sort [-r|-n|-u]`, `uniq [-c]`, `wc [-l|-w|-c]`, `head`, `tail`, `less`/`more` (미지원 필터는 오류로 알림)
+- 파이프(|): 주 명령 출력을 캡처해 필터를 순차 적용 — `grep [-i|-v|-c|-n]`, `sort [-r|-n|-u]`, `uniq [-c]`, `wc [-l|-w|-c]`, `head`, `tail`, `cut`, `sed`, `awk`(부분 구현), `less`/`more` (미지원 필터·구문은 오류로 알림)
+- 명령 연결: `cmd1 ; cmd2` / `&&` / `||`, 종료 상태 `$?` (오류 출력 1, command not found 127, 명령이 `setRc()` 로 직접 지정 가능)
+- `<명령> --help` / `man <명령>`: `CMD_DOC`(08-runtime.js) 사용법 요약 — 새 명령을 추가하면 여기에도 등록 (테스트가 누락 검사)
+- 경로로 명령 실행(`/usr/sap/hostctrl/exe/saphostexec`, `./cmd`), 출력 DOM 상한 3000행
 - 리다이렉션(>/>>): `/tmp`·홈 디렉터리에 실제로 기록(세션 내) → `cat` 으로 확인 가능. 그 외 경로는 Permission denied
 - 페이저(less/more)
 - sapOn/dbOn 상태변수 기동/정지 연동 — `ps`/`netstat`/`lsof`/`telnet`/`sapcontrol`/`systemctl` 이 같은 상태를 반영 (`getListeners()` 공용)
+- ASCS01(메시지 서버·엔큐 서버)은 D00 과 독립 상태(`ascsOn`) — `sapcontrol -nr 01` 로 따로 기동/정지, 포트 3601/3901/8101
+- **장애 주입**: `faults{wpCrash, hanaSvcFail, startsrvDown}` + `diskFullSim`/`memLowSim`/`ipcLeft`. 상태·장애에 따라 트레이스에 행이 붙었다 떨어진다(`LOG_OVERLAYS`). `fault` 명령(시뮬레이터 전용)으로 퀴즈 없이도 주입
 - APP_VERSION 상수 기반 버전 표시 (v0.100)
 
 **HA 이중화 모드** (`haMode` 토글)
 - 단일 모드 ↔ 이중화 모드 전환 (`setHaMode()` / `switchServer()`)
 - 4서버 토폴로지: AP1(s4happ01)/AP2(s4happ02)/DB1(s4hdb01)/DB2(s4hdb02)
 - 서버별 독립 상태 변수: `ap1On`/`ap2On`/`db1On`/`db2On`, `activeServer`
-- HANA System Replication 시뮬레이션 (DB1 Primary / DB2 Secondary, SYNC·logreplay — Secondary는 `hdbsql` 접속 거부)
+- HANA System Replication 시뮬레이션 (기본 DB1 Primary / DB2 Secondary, SYNC·logreplay — Secondary는 `hdbsql` 접속 거부)
+- **테이크오버/재등록**: 역할은 `srRole{db1,db2}` 가 관리 — `hdbnsutil -sr_takeover` / `-sr_register`, `HDBSettings.sh systemReplicationStatus.py`(종료 코드 15/12/10). ABAP 의 DB 접속은 현재 Primary 기준(`dbAvail()`), `global.ini` 도 역할에 맞춰 바뀐다
 - AP2(D01/NR 01)·DB2 전용 파일시스템: AP1·DB1 데이터에서 호스트·인스턴스명만 치환해 파생 (`FS_AP2`/`FILES_AP2`, `FS_DB2`/`FILES_DB2`)
 - `sapcontrol -nr` 검증: 호스트에 없는 인스턴스 번호는 NIECONN_REFUSED (AP1=00·01(ASCS01), AP2=01, DB=00)
 - 일반(비 haOnly) 퀴즈는 이중화 모드에서도 AP1/DB1 기준으로 시작
 
 **퀴즈 시스템** (Phase 3 — 구현 완료)
-- `QuizEngine` / `QuizUI` / `QuizStorage` / `QUIZZES[]` (총 82개, 단일 77 + HA 전용 5)
+- `QuizEngine` / `QuizUI` / `QuizStorage` / `QUIZZES[]` (총 100개 = 단일 90 + HA 전용 10 · 초급 51 / 중급 28 / 고급 21)
 - 단계별 모드(순차 안내+힌트) / 자유 모드(`goalState` 목표 또는 빈 객체=자유 탐색)
-- step type 4종: `cmd`(정규식) / `tab`(AP↔DB) / `server`(ap1~db2) / `state`(sapOn/dbOn 목표)
+- step type 4종: `cmd`(정규식) / `tab`(AP↔DB) / `server`(ap1~db2) / `state`(`simState(key)` 목표 — sapOn·dbOn·ascsOn·dbAvail·replActive·ipcLeft·`fault.<이름>`·`srRole.<db>`)
+- `initialState`: sapOn·dbOn 외에 `servers{ap1,ap2,db1,db2}`·`ascsOn`·`srRole`·`faults[]`·`ipcLeft`·diskFull·memLow
+- 완료 해설: 퀴즈의 `explain`(없으면 `QUIZ_CAT_EXPLAIN[category]`)을 완료 시 출력 / 목록에서 검색·난이도·미완료 필터
 - `completeManually()` — 빈 goalState 시나리오용 수동 완료 버튼
 - localStorage 진도 저장 (`QuizStorage._save()` try/catch 가드)
 - `diskFullSim` / `memLowSim` 시뮬 토글 — df/free/top 출력을 장애 상태로 변경 (퀴즈 initialState 연동)
 
 **UI**
 - 반응형 white-tone 레이아웃 (터미널만 다크), `100dvh` 기반 높이
+- 클릭 요소는 모두 `<button>` (키보드 Tab/Enter 로 조작, `aria-*` 속성, Esc 로 퀴즈 목록 닫기)
 - 폰트 크기 조절 버튼 `adjFs()` (FS_MIN=13~FS_MAX=20, localStorage `termFs`)
 - GitHub Star 버튼 (우측 상단)
 - GitHub Pages 배포 (단일 파일, https://newfekim.github.io/sap-basis-lab/)
 
 **SAP 명령어**
-startsap, stopsap, saposcol (-s/-v/-l/-k/-d/-m — Host Agent 소속, SAP 정지와 무관), sapcontrol (GetProcessList/GetSystemInstanceList/GetAlertTree/ParameterValue/Start/Stop/StopWait/ABAPGetWPTable 등), dpmon, sm50, R3trans, lgtst, disp+work -version/-V, tp (showbuffer/addtobuffer/importall/count/connect, 세션 내 버퍼 유지)
+startsap, stopsap, sapcontrol (GetProcessList/GetSystemInstanceList/Start/Stop/StartWait/StopWait/StartSystem/StopSystem/StartService/RestartService/ABAPGetWPTable/ABAPReadSyslog/GetQueueStatistic/GetAlertTree/GetVersionInfo/GetAccessPointList/GetEnvironment/ParameterValue), dpmon, sm50, R3trans -d (trans.log 생성), lgtst, sappfpar, disp+work -version, tp (showbuffer/addtobuffer/import/importall/count/connect), saposcol, cleanipc, Host Agent(`/usr/sap/hostctrl/exe/saphostexec`·`saphostctrl` — PATH 밖)
 
 **HANA 명령어**
-HDB start/stop/info/version, hdbsql (M_SERVICES/M_DATABASES/M_DISK_USAGE/M_BACKUP_CATALOG/M_CONNECTIONS/M_SYSTEM_OVERVIEW/M_VOLUME_SIZES/M_LICENSE), hdbcons, hdbbackupdiag, hdbnsutil (-sr_state/-sr_stateConfiguration)
+HDB start/stop/info/version, hdbsql (M_SERVICES/M_DATABASES/M_SERVICE_REPLICATION/M_DISK_USAGE/M_BACKUP_CATALOG/M_CONNECTIONS/M_SYSTEM_OVERVIEW/M_VOLUME_SIZES/M_LICENSE, `-d SYSTEMDB|S4H`), hdbcons, hdbbackupdiag, hdbbackupcheck, hdbuserstore, hdbnsutil (-sr_state/-sr_stateConfiguration/-sr_takeover/-sr_register), HDBSettings.sh·python (systemReplicationStatus.py / landscapeHostConfiguration.py)
 
 **Linux 명령어**
-ls, cd (`~` 지원), cat, vi/vim, less/more, head, tail/-f, grep (-c 포함), find (-name/-type/-size/-mtime), wc, sort, uniq, chmod, chown, ps, df, free, top, vmstat, iostat (-x), netstat/ss, lsof, uname, su/exit, env, echo (`$VAR` 치환), pwd, whoami, hostname, date, uptime, history, clear, ping, du (-sh/--max-depth), systemctl status, id, groups, nslookup, dmesg
+ls, cd (`~` 지원), cat, vi/vim, less/more, head, tail/-f, grep, find, wc, sort, uniq, cut, sed, awk, file, chmod, chown, ps, df [경로], du, free, top, vmstat, iostat, netstat/ss, lsof, mount, lsblk, ip a/r, ipcs, ulimit, sysctl, crontab -l, rpm -qa, which, type, alias, uname, su/exit, env, echo, pwd, whoami, hostname, date, uptime, history, clear, ping, telnet, nslookup, systemctl (status/start/stop/restart/is-active/list-units), journalctl, id, groups, dmesg, man
+이동 별칭: cdexe·cdpro·cdglo·cdD (AP) / cdhdb·cdtrace·cdcoc·cdpy (DB) · 시뮬레이터 전용: help, fault
 
 ### 미구현 (다음 작업 대상)
 
@@ -140,17 +150,17 @@ ls, cd (`~` 지원), cat, vi/vim, less/more, head, tail/-f, grep (-c 포함), fi
 회귀 방지는 `tools/behavior-test.mjs` 가 담당한다.
 
 **남은 작업 후보:**
-- DB2 에서의 세부 명령(`hdbbackupdiag`, `M_*` 뷰 등)은 Primary 값 그대로 — Secondary 전용 출력 미구현
-- 근거 미확인(추정) 표기: `saposcol` x86_64·7.22 버전 문자열과 `-l`/`-k`/`-d`/`-m` 실제 출력, `DB connect without progress` 의 커널 793 서식, `startsap` 의 DB 확인 줄 미반영, HANA 서비스 기동 실패(RED) 시나리오 미구현 → `docs/references/CMD_*.md` 의 ⬜ 항목
-- 명령 연결(`;`, `&&`), `awk`/`sed`/`cut` 파이프 필터 미지원
-- 접근성: 탭·힌트·퀴즈 버튼이 `<span onclick>` (키보드 포커스 불가), 출력 DOM 무제한 누적
-- 내용 없는 파일 다수 (AP 62개 중 42개 / DB 44개 중 28개 — `cat` 시 "(파일 내용 없음)")
+- DB2 에서의 세부 명령(`hdbbackupdiag`, `M_*` 뷰 등)은 호스트명만 바뀐 Primary 값 — Secondary 전용 출력 미구현
+- HA: ASCS/ERS 이중화(엔큐 복제), 클러스터(pacemaker `crm status`) 미구현. 테이크오버 후 AP 의 접속 전환은 자동으로 된 것으로 가정
+- `awk`/`sed` 는 자주 쓰는 구문만 지원(배열·getline·사용자 함수 등 미지원), `xargs`·`tr`·`tee`·명령 치환 `$(…)`·백그라운드 `&` 미지원
+- `ls` 는 경로 인자 1개만 처리, `vi` 는 읽기 전용
+- 영어 지원(출력·퀴즈 문구 이중화) — 방향 결정 필요
 - 루트의 구 문서(`SAP_TERMINAL_PROJECT.md`, `docs_to_verify.txt`, `sapcontrol_error_guide.md`, `PHASE3_DEV_TODO.md`) 정리
 
-**콘텐츠 정확도(실환경 검수) 후보:**
-- `dpmon` — 7.40 SP2 에서 출력 형식 변경(Note 42074), 변경 후 표 샘플은 Note 에 없음 (메뉴 방식 미구현)
-- `hdbnsutil -sr_state` 의 Site Mappings 이하 블록, `-sr_stateConfiguration` 출력 — 전체 샘플 근거 미확보
-- `HDB info`/`ps` 의 `hdbstatisticsserver` 별도 프로세스 표기 — 미검수
+**콘텐츠 정확도(실환경 검수) 후보 — 근거 미확보(⬜) 항목은 `docs/references/CMD_*.md` 에 정리:**
+- Note 에 샘플이 없어 추정으로 둔 출력: `saposcol` x86_64·7.22 버전 문자열, `cleanipc` 출력, `tp showbuffer`/`import` 콘솔, `dpmon`(7.40 SP2 이후 형식), `StartService` 단독 출력, `hdbnsutil -sr_takeover` 성공 문구·`-sr_stateConfiguration` 전문, `-sr_state` 의 Site Mappings 이하 블록
+- 시뮬레이터가 교육용으로 구성한 것: HANA indexserver 기동 실패의 원인·트레이스 행, ABAP syslog 문구, `GetAlertTree` 노드 구성, 기본 트레이스(dev_w0 등)의 과거 사건 행
+- `DB connect without progress` 서식은 커널 796+ 기준 (기준 커널 793 의 정확한 문구 미확인)
 
 > 참고: 아래는 모두 **구현 완료**됨 (과거 "미구현" 표기는 오류였음):
 > - Phase 3 퀴즈 시스템 / diskFullSim·memLowSim / telnet·journalctl·resolv.conf
@@ -243,6 +253,12 @@ AGENTS.md       ← (프로젝트 루트) Codex 리뷰어 역할 정의 — P0/P
 
 ## 자료 수집 워크플로우
 
+### 0단계 — SAP for Me (aside 브라우저, 로그인돼 있을 때)
+- 출력 정확도에 영향을 주는 작업은 먼저 aside 로 SAP for Me 에서 Note/KBA **본문**을 확인한다 (자격 증명 입력 금지 — 로그인 화면이면 중단).
+- 로그인 판정은 `https://me.sap.com/notes/<번호>` 딥링크로 한다 (루트 페이지는 로그인돼 있어도 "Sign In" 이 보인다).
+- 조사는 한 번에 1~2건만 — 3건을 병렬로 돌리면 서버가 "too many requests" 로 거부한다.
+- 결과는 `docs/references/CMD_<명령어>.md` 에 근거 번호와 함께 기록하고, 찾지 못한 것은 ⬜ 로 남긴다.
+
 ### 1단계 — 서칭자 자동 수집 (WebSearch / WebFetch)
 - `help.sap.com` — SAP 공식 문서 (로그인 불필요)
 - `community.sap.com` — SAP Community 포스트
@@ -281,14 +297,14 @@ docs/scenarios/<시나리오명>.md      ← 퀴즈 시나리오 명세
 |---|---|
 | `index.html` | 마크업(탭/힌트 버튼/퀴즈 패널) + `<link>`/`<script src>` 8개 |
 | `css/terminal.css` | 전체 스타일 (터미널 다크 + 페이지 white-tone) |
-| `js/01-state.js` | `APP_VERSION`, 호스트 상수, 서버별 상태 변수, 폰트 크기(`adjFs`), 시뮬 토글 |
+| `js/01-state.js` | `APP_VERSION`, 호스트 상수, 서버별 상태 변수, `ascsOn`·`srRole`·`faults`·`ipcLeft`, 폰트 크기(`adjFs`), 시뮬 토글 |
 | `js/02-data-ap.js` | `FS_AP` / `FILES_AP` (AP 서버 가상 파일시스템·파일 내용) |
 | `js/03-data-db.js` | `FS_DB` / `FILES_DB` (DB 서버) |
-| `js/04-core.js` | 출력(`ap`/`apl`), 경로(`rp`/`isFile`), 서버 전환(`switchServer`/`setHaMode`), 페이저, `FILE_META`, `doGrep`/`doTail`/`doFind`/`doVi`, `WP_DATA` |
-| `js/05-commands.js` | `CMDS{}` 명령어 핸들러 테이블 (전체 명령어) |
+| `js/04-core.js` | 출력(`ap`/`apl`), 경로(`rp`/`isFile`), 서버 전환, 상태 변경(`setSapState`…`setFault`, `_stateChanged`), `simState`, `LOG_OVERLAYS`, 페이저, `FILE_META`, `doGrep`/`doTail`/`doFind`/`doVi`, `WP_DATA`/`wpTable`, `HDB_PROCS`, `mountTable`, `getListeners`, 이동 별칭·`cmdPath` |
+| `js/05-commands.js` | `CMDS{}` 명령어 핸들러 테이블 (90개) + `hdbStart`, `FAULT_CMDS` |
 | `js/06-quiz-engine.js` | `QuizStorage` / `QuizEngine` / `QuizUI` |
-| `js/07-quizzes-data.js` | `QUIZZES[]` 82개 정의 |
-| `js/08-runtime.js` | `rc()` 진입점, 파이프/리다이렉션 파싱, 키보드 이벤트, 초기 배너 |
+| `js/07-quizzes-data.js` | `QUIZZES[]` 100개 정의 + `QUIZ_CAT_EXPLAIN`(카테고리 공통 완료 해설) |
+| `js/08-runtime.js` | `rc()` 진입점(명령 연결 → `runOne`), 파이프/리다이렉션 파싱, 필터(`cutRun`/`sedRun`/`awkRun`), `CMD_DOC`, 키보드 이벤트, 초기 배너 |
 | `tools/build.py` | 다중 파일 → `dist/index.html` 병합 (`--check` 로 stale 검사) |
 | `tools/codex-review.mjs`/`.ps1` | 정적 리뷰 |
 | `.claude/skills/run-sap-bc-terminal/smoke.py` | 구조 스모크 테스트 |
@@ -315,7 +331,7 @@ HA 모드 상태 변수
 └── diskFullSim, memLowSim   // 장애 시뮬 토글 (df/free/top 출력 변경)
 
 퀴즈 시스템
-├── QUIZZES[]                // 82개 정의 (haOnly:true → HA 전용 5개)
+├── QUIZZES[]                // 100개 정의 (haOnly:true → HA 전용 10개)
 ├── QuizEngine               // onCmd/onState/onTab/onServer/_checkFree/completeManually
 ├── QuizUI                   // renderActive (수동완료 버튼 표시 제어 포함)
 └── QuizStorage              // localStorage 진도 (_save try/catch)
@@ -336,7 +352,10 @@ HA 모드 상태 변수
 ├── parsePipe(input)     // 따옴표 밖의 | 로 분할 → [{cmd,args}]
 ├── applyFilter(f,lines) // 파이프 필터 1단계 (grep/sort/uniq/wc/head/tail/less)
 ├── parseRedirect(input) / writeRedirect(red,texts)  // > >> 탐지 및 /tmp·홈에 기록
-├── setSapState(server,on) / setDbState(server,on)   // 기동 상태 변경 — 반드시 이 함수로만 (플래그·화면·퀴즈 동기화)
+├── setSapState(server,on) / setDbState(server,on) / setAscsState(on) / setFault(name,on)   // 상태 변경 — 반드시 이 함수로만 (_stateChanged: 플래그·로그 덧붙임·퀴즈 동기화)
+├── dbAvail() / dbRole(server) / replActive() / primaryHost()   // HSR 역할 기반 판정 (AP 의 DB 접속 가능 여부는 db1On 이 아니라 dbAvail())
+├── simState(key)        // 퀴즈 판정용 상태 조회 (expect.key / goalState)
+├── setRc(n)             // 명령이 종료 코드를 직접 지정 (echo $?)
 ├── apS(server,text,cls) // 타이머 콜백용 출력 (명령 실행 서버가 화면에 있을 때만)
 ├── getListeners(server) // LISTEN 포트 목록 (netstat/lsof/telnet 공용)
 ├── apInst() / srvFix(s) / hostInfo(host) / homeOf(user) / getEnvList()  // 서버별 값 헬퍼
@@ -373,7 +392,9 @@ HA 모드 상태 변수
 },
 ```
 
-- 기동 상태를 바꾸는 명령은 `sapOn=…` 직접 대입 금지 → `setSapState(_srv,true)` / `setDbState(_srv,false)` 사용.
+- 새 명령은 `CMD_DOC`(08-runtime.js)에 사용법을 등록한다 (`--help`/`man` — 누락 시 behavior-test 실패).
+- 기동 상태를 바꾸는 명령은 `sapOn=…` 직접 대입 금지 → `setSapState(_srv,true)` / `setDbState(_srv,false)` / `setAscsState()` / `setFault()` 사용.
+- AP 에서 "DB 에 접속되는가"는 `db1On` 이 아니라 `dbAvail()` 로 판정한다 (테이크오버 후 Primary 가 DB2 일 수 있다).
   `setTimeout` 안에서는 실행 시점의 `activeServer` 를 `_srv` 로 캡처하고 출력은 `apS(_srv, …)`.
 - 서버별로 달라지는 값(인스턴스명·NR·프로파일·호스트)은 `apInst()` / `HOST` / `srvFix()` 로 얻는다 (D00·s4happ01 하드코딩 금지).
 
@@ -419,6 +440,7 @@ FS_AP['/경로'] = ['파일명', '다른파일'];
 | v0.100 | 2026-06 | OS 명령어 4종(telnet/journalctl/resolv.conf/alert_*.trc), hdbcons 경고·hdbbackupcheck 추가 |
 | v0.100 | 2026-06 | UI 전면 개편: 반응형 white-tone, 폰트 크기 조절, Star 버튼, 수동 완료 버튼, GitHub Pages 배포 |
 | v0.100 | 2026-07 | 투트랙 구조 전환 — 다중 파일 메인(css 1 + js 8) + `tools/build.py` 단일 파일 빌드 |
+| v0.100 | 2026-12-31 | 개발 묶음 6종: 셸(명령 연결·awk/sed/cut·--help), 접근성(button·퀴즈 필터·완료 해설), 장애 주입 5종+`fault`, HSR 테이크오버/재등록, Host Agent·IPC·OS 점검 명령, 콘텐츠 검수(기동/정지·HANA 2.0 프로세스·systemd 유닛·빈 파일 0건) — 퀴즈 82 → 100, behavior-test 36 → 60 |
 | v0.100 | 2026-12-31 | SAP for Me(aside) KBA 본문 재검수: `HDB info`·`ps` 데몬 행(`hdb.sap…`), `saposcol -s` 레이아웃, `disp+work` textstatus, `hdbnsutil -sr_state` 재작성, dispstatus RED 서술 정정 |
 | v0.100 | 2026-12-31 | 전수 분석 이슈 11건 수정: 따옴표 인식 파서, 파이프 필터 실동작, 리다이렉션 실기록, HA 상태 레이스(setSapState/setDbState), 퀴즈 initialState 유실, 힌트 버튼 `\"` SyntaxError(10개), netstat/lsof 상태 연동, DB 사용자 s4hadm·커널 793 통일, AP2/DB2 전용 FS·`-nr` 검증, `behavior-test.mjs` + GitHub Actions CI |
 
@@ -493,7 +515,7 @@ Claude는 다음을 하지 않습니다:
 > 외부 테스트 프레임워크는 없음. 아래 3종 + 브라우저 수동 확인으로 검증한다. (CI 가 동일 항목 자동 실행)
 
 - [ ] 스모크 테스트 (`python .claude/skills/run-sap-bc-terminal/smoke.py`)
-- [ ] 정적 리뷰 (`.\tools\codex-review.ps1 -ExpectedQuizCount 82` → No findings)
+- [ ] 정적 리뷰 (`.\tools\codex-review.ps1 -ExpectedQuizCount 100` → No findings)
 - [ ] 동작 테스트 (`node tools/behavior-test.mjs` → Failed: 0)
 - [ ] 브라우저 수동 검증 (콘솔 에러 없음, 변경 동작 확인)
 - [ ] 해당 없음

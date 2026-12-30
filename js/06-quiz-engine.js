@@ -169,6 +169,10 @@ const QuizEngine={
     }else{
       QuizUI.renderActive();
       ap('─'.repeat(50),'mu');
+      // 다음 단계가 "상태 확인"이고 이미 그 상태라면 기다리게 하지 않고 바로 통과시킨다
+      //  (예: StartService 직후의 '서비스 복구 확인' — 명령이 상태를 즉시 바꾼 경우)
+      const next=this._curStep();
+      if(next&&next.expect.type==='state'&&simState(next.expect.key)===next.expect.value)this._passStep();
     }
   },
 

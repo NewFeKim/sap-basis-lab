@@ -50,7 +50,7 @@ smoke.py 는 "문자열이 소스에 있는가"만 본다. 명령을 실제로 �
 (Node 표준 모듈만 사용, 브라우저 불필요 — js/01~08 을 가짜 DOM 위에서 실행).
 
 ```bash
-node tools/behavior-test.mjs        # 전체 (파싱/파이프/리다이렉션, 상태 일관성, HA, 퀴즈 82개 완주, 데이터 정합성, 힌트 버튼)
+node tools/behavior-test.mjs        # 전체 (파싱·파이프·명령 연결, 상태 일관성, HA·테이크오버, 장애 주입, 퀴즈 100개 완주, 데이터 정합성)
 node tools/behavior-test.mjs -v     # 통과 항목도 출력
 ```
 

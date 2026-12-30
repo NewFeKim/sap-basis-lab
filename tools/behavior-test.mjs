@@ -620,6 +620,10 @@ test('fault startsrv: sapcontrol 거부 · 인스턴스는 생존 → StartServi
   ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /disp\+work, Dispatcher, GREEN/));
   ok(has(s.run('systemctl status SAPS4H_00'), /Active: active \(running\)/));
   ok(has(s.run('systemctl status hdbdaemon'), /could not be found/), '존재하지 않는 유닛');
+  s.run('fault on startsrv');
+  ok(has(s.run('journalctl -u SAPS4H_00 -n 2'), /Main process exited, code=killed/) && has(s.run('journalctl -p err'), /Failed with result 'signal'/), 'journalctl 도 같은 장애를 보여 준다');
+  s.run('fault off all');
+  ok(!has(s.run('journalctl -u SAPS4H_00'), /code=killed/) && has(s.run('journalctl -u hdbdaemon'), /No entries/));
 });
 test('fault hanasvc: indexserver RED → 원인(chown) 해소 + 재기동해야 정상화', () => {
   const s = createSim(); s.api.switchServer('db1');
@@ -655,6 +659,16 @@ test('DB 정지: R3trans 0012 + trans.log(rc=111) + 종료 코드 12, 복구 후
   s.run('fault off dbdown');
   ok(has(s.run('R3trans -d'), /^R3trans finished \(0000\)\.$/));
   ok(!has(s.run('grep -c 10709 /usr/sap/S4H/D00/work/dev_w0'), /^[1-9]/), '복구 후 dev_w0 의 장애 행 제거');
+});
+test('상태 확인 단계: 명령이 상태를 즉시 바꿨으면 기다리지 않고 바로 통과 (F008)', () => {
+  const s = createSim();
+  s.api.QuizEngine.start('F008');
+  for (const c of ['sapcontrol -nr 00 -function GetProcessList', 'ps -ef | grep -c dw.sap', 'ps -ef | grep sapstartsrv', 'systemctl status SAPS4H_00']) s.run(c);
+  eq(s.api.QuizEngine.stepIdx, 4);
+  s.run('sapcontrol -nr 00 -function StartService S4H');           // 타이머를 돌리지 않아도
+  eq(s.api.QuizEngine.stepIdx, 6, 'StartService 직후 상태 확인 단계(⑥)까지 통과해야 함');
+  s.run('sapcontrol -nr 00 -function GetProcessList');
+  ok(!s.api.QuizEngine.active && s.api.QuizStorage.isDone('F008'));
 });
 test('퀴즈 종료(중단/완료) 시 장애 주입 해제, 새 퀴즈 시작 시 ASCS·HSR 역할 초기화', () => {
   const s = createSim();

@@ -449,7 +449,7 @@ const CMD_DOC={
   history:['history','최근 명령 30개'],
   clear:['clear','화면 지우기 (Ctrl+L)'],
   dmesg:['dmesg','커널 메시지'],
-  journalctl:['journalctl [-u <서비스>] [-n N] [-p err]','systemd 저널'],
+  journalctl:['journalctl [-u <유닛>] [-n N] [-p err] [-e]','systemd 저널 — SAP 는 sapstartsrv 유닛(SAPS4H_<NR>) 기록만 남는다. 인스턴스 내부는 dev_* 트레이스'],
   systemctl:['systemctl status|start|stop|restart|is-active <유닛> | systemctl list-units','systemd 유닛 관리 — SAP 인스턴스의 sapstartsrv 는 SAP<SID>_<NR>.service (start/stop 은 root)'],
   startsap:['startsap [r3|ascs]','SAP 시스템 기동 (deprecated — sapcontrol 권장, SAP Note 809477)'],
   stopsap:['stopsap [r3|ascs]','SAP 시스템 정지 (deprecated — sapcontrol 권장)'],

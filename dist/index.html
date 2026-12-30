@@ -3801,92 +3801,58 @@ const CMDS={
     }
   },
 
-  /* ── journalctl: systemd 저널 조회 ── */
+  // journalctl — systemd 저널. SAP 인스턴스는 sapstartsrv 유닛(SAP<SID>_<NR>.service)의 기록만 남고,
+  //   인스턴스 내부(디스패처·Work Process)의 일은 work 디렉터리의 dev_* 트레이스에 있다. (행 내용은 시뮬레이터 구성 — systemd 표준 문구)
   journalctl(args){
-    // 옵션 파싱: -e, -u <service>
-    const eFlag=args.includes('-e')||args.length===0;
-    const uIdx=args.indexOf('-u');
-    const service=uIdx>=0?args[uIdx+1]||'':'';
-    // 알 수 없는 옵션 감지
-    const knownOpts=['-e','-u'];
-    const unknownOpt=args.find(a=>a.startsWith('-')&&!knownOpts.includes(a));
-    const apl=lines=>lines.forEach(l=>ap(srvFix(l))); // AP2/DB2 에서는 호스트·인스턴스명 치환
-    if(unknownOpt){ap(`journalctl: invalid option -- '${unknownOpt.replace(/^-+/,'')}'`,'er');return;}
-    if(service){
-      // 서비스별 로그
-      if(activeTab==='ap'){
-        if(service==='sapinit'){
-          apl([
-            `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
-            `May 08 09:14:00 s4happ01 sapinit[1234]: Starting SAP initialization`,
-            `May 08 09:14:01 s4happ01 sapinit[1234]: INFO: Starting SAP system S4H`,
-            `May 08 09:14:02 s4happ01 sapinit[1234]: Mounting /sapmnt via NFS`,
-            `May 08 09:14:09 s4happ01 sapinit[1234]: /sapmnt mounted successfully`,
-            `May 08 09:14:10 s4happ01 sapinit[1234]: SAP initialization complete`,
-          ]);
-        }else if(service===`sapstartsrv_S4H_${apInst().nr}`){
-          apl([
-            `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
-            `May 08 09:14:02 s4happ01 sapstartsrv_S4H_00[1235]: Startup...`,
-            `May 08 09:14:03 s4happ01 sapstartsrv_S4H_00[1235]: Reading profile /usr/sap/S4H/SYS/profile/S4H_D00_s4happ01`,
-            `May 08 09:14:04 s4happ01 sapstartsrv_S4H_00[1235]: Starting disp+work (PID 28472)`,
-            `May 08 09:14:10 s4happ01 sapstartsrv_S4H_00[1235]: Instance D00 started`,
-          ]);
-        }else if(service==='syslog'||service==='rsyslog'){
-          apl([
-            `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
-            `May 08 06:00:00 s4happ01 systemd[1]: Started System Logging Service.`,
-            `May 08 06:00:01 s4happ01 rsyslogd[1100]: imuxsock: Acquired UNIX socket '/run/systemd/journal/syslog'`,
-          ]);
-        }else{
-          ap('-- No entries --','mu');
-        }
-      }else{
-        // DB 탭
-        if(service==='hdbdaemon'){
-          apl([
-            `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
-            `May 08 09:14:05 s4hdb01 hdbdaemon[34765]: Starting HANA services`,
-            `May 08 09:14:07 s4hdb01 hdbdaemon[34765]: nameserver (PID 34780) started`,
-            `May 08 09:14:09 s4hdb01 hdbdaemon[34765]: indexserver (PID 34890) started`,
-            `May 08 09:14:11 s4hdb01 hdbdaemon[34765]: preprocessor (PID 34910) started`,
-            `May 08 09:14:11 s4hdb01 hdbdaemon[34765]: All services running`,
-          ]);
-        }else if(service==='sapinit'){
-          apl([
-            `-- Logs begin at Wed 2026-05-07 06:00:00 KST. --`,
-            `May 08 09:14:00 s4hdb01 sapinit[1100]: Starting SAP HANA initialization`,
-            `May 08 09:14:01 s4hdb01 sapinit[1100]: Mounting /hana/shared via XFS`,
-            `May 08 09:14:04 s4hdb01 sapinit[1100]: SAP HANA initialization complete`,
-          ]);
-        }else{
-          ap('-- No entries --','mu');
-        }
-      }
-      return;
+    const VAL=new Set(['-u','-n','-p','-S','-U','--since','--until']);
+    let unit='',n=0,prio='';
+    for(let i=0;i<args.length;i++){
+      const a=args[i];
+      if(a==='-u')unit=(args[++i]||'').replace(/\.service$/,'');
+      else if(a==='-n')n=parseInt(args[++i],10)||10;
+      else if(a==='-p')prio=args[++i]||'';
+      else if(VAL.has(a))i++;
+      else if(/^-n\d+$/.test(a))n=parseInt(a.slice(2),10);
+      else if(['-e','-x','-b','-r','-f','-k','--no-pager','-xe','-ex'].includes(a)){/* 표시 방식 옵션 — 내용은 같다 */}
+      else if(a.startsWith('-')){ap(`journalctl: invalid option -- '${a.replace(/^-+/,'')}'`,'er');return;}
     }
-    // -e 또는 단독 실행: 최근 저널 출력
-    if(activeTab==='ap'){
-      apl([
-        '-- Logs begin at Wed 2026-05-07 06:00:00 KST, end at Thu 2026-05-08 09:42:17 KST. --',
-        'May 08 09:14:00 s4happ01 systemd[1]: Starting SAP System Initialization...',
-        'May 08 09:14:01 s4happ01 sapinit[1234]: INFO: Starting SAP system S4H',
-        'May 08 09:14:02 s4happ01 sapstartsrv_S4H_00[1235]: Startup...',
-        'May 08 09:14:10 s4happ01 systemd[1]: Started SAP System Initialization.',
-        'May 08 09:41:00 s4happ01 kernel: [12345.678] EXT4-fs: mounted filesystem',
-        'May 08 09:42:15 s4happ01 systemd[1]: sapcontrol: SAP System started',
-      ]);
+    const db=activeTab==='db',H=HOST,isAp1=activeServer==='ap1',inst=apInst();
+    const sapUnit=db?'SAPS4H_00':`SAPS4H_${inst.nr}`, sapPid=db?34760:28470;
+    const L={
+      [sapUnit]:[
+        `Apr 23 06:19:58 ${H} systemd[1]: Starting SAP Instance ${sapUnit}...`,
+        `Apr 23 06:19:59 ${H} systemd[1]: Started SAP Instance ${sapUnit}.`,
+        ...(!db&&isAp1&&faults.startsrvDown?[
+          `May 07 09:39:02 ${H} systemd[1]: ${sapUnit}.service: Main process exited, code=killed, status=9/KILL`,
+          `May 07 09:39:02 ${H} systemd[1]: ${sapUnit}.service: Failed with result 'signal'.`]:[]),
+      ],
+      saphostagent:[
+        `Apr 23 06:19:38 ${H} systemd[1]: Starting SAP Host Agent...`,
+        `Apr 23 06:19:38 ${H} saphostexec[1630]: start hostcontrol using profile /usr/sap/hostctrl/exe/host_profile`,
+        `Apr 23 06:19:40 ${H} systemd[1]: Started SAP Host Agent.`,
+      ],
+      sshd:[
+        `May 07 08:55:12 ${H} sshd[29801]: Accepted publickey for s4hadm from 10.10.1.10 port 51844 ssh2`,
+        `May 07 08:55:12 ${H} sshd[29801]: pam_unix(sshd:session): session opened for user s4hadm(uid=1001) by (uid=0)`,
+      ],
+    };
+    if(!db&&isAp1)L.SAPS4H_01=[`Apr 23 06:19:55 ${H} systemd[1]: Starting SAP Instance SAPS4H_01...`,`Apr 23 06:19:56 ${H} systemd[1]: Started SAP Instance SAPS4H_01.`];
+    let lines;
+    if(unit){
+      if(!L[unit]){ap('-- No entries --','mu');ap(`(이 호스트의 유닛: ${Object.keys(L).join(', ')} — hdbdaemon·sapinit 같은 이름의 SAP 유닛 기록은 없습니다)`,'mu');return;}
+      lines=L[unit];
     }else{
-      apl([
-        '-- Logs begin at Wed 2026-05-07 06:00:00 KST, end at Thu 2026-05-08 09:42:17 KST. --',
-        'May 08 09:14:00 s4hdb01 systemd[1]: Starting SAP HANA Database System...',
-        'May 08 09:14:05 s4hdb01 hdbdaemon[34765]: Starting HANA services',
-        'May 08 09:14:09 s4hdb01 hdbindexserver[34890]: Column store loaded',
-        'May 08 09:14:11 s4hdb01 systemd[1]: Started SAP HANA Database System.',
-        'May 08 09:42:00 s4hdb01 kernel: [12400.123] XFS: mounted /hana/data',
-        'May 08 09:42:15 s4hdb01 hdbdaemon[34765]: All services running',
-      ]);
+      const kern=!db&&isAp1&&faults.wpCrash?[`May 07 09:38:40 ${H} kernel: dw.sapS4H_D00[${WP_CRASH.oldPid}]: segfault at 18 ip 00007f6b0c2e4a31 sp 00007ffc8a1d2f40 error 4 in dw.sapS4H_D00[7f6b0a000000+4e00000]`]:[];
+      lines=[...Object.values(L).flat(),...kern,
+        `May 07 09:00:01 ${H} systemd[1]: Started Timeline of Snapper Snapshots.`,
+        `May 07 09:10:11 ${H} sshd[30177]: Failed password for invalid user admin from 10.10.1.99 port 40122 ssh2`]
+        .sort((x,y)=>{const k=l=>(l.startsWith('Apr')?'04':'05')+l.slice(4,15);return k(x)<k(y)?-1:1;});
     }
+    if(prio&&/^(err|3|crit|2|alert|emerg)$/.test(prio))lines=lines.filter(l=>/Failed|segfault|exited, code=killed/.test(l));
+    if(n)lines=lines.slice(-n);
+    ap(`-- Journal begins at Thu 2026-04-23 06:18:02 KST, ends at Thu 2026-05-07 09:42:17 KST. --`,'mu');
+    if(!lines.length){ap('-- No entries --','mu');return;}
+    lines.forEach(l=>ap(l,/Failed|segfault|code=killed/.test(l)?'er':''));
   },
 
   /* ── iostat: 디스크 I/O 통계 ── */
@@ -4662,6 +4628,10 @@ const QuizEngine={
     }else{
       QuizUI.renderActive();
       ap('─'.repeat(50),'mu');
+      // 다음 단계가 "상태 확인"이고 이미 그 상태라면 기다리게 하지 않고 바로 통과시킨다
+      //  (예: StartService 직후의 '서비스 복구 확인' — 명령이 상태를 즉시 바꾼 경우)
+      const next=this._curStep();
+      if(next&&next.expect.type==='state'&&simState(next.expect.key)===next.expect.value)this._passStep();
     }
   },
 
@@ -6467,7 +6437,7 @@ const CMD_DOC={
   history:['history','최근 명령 30개'],
   clear:['clear','화면 지우기 (Ctrl+L)'],
   dmesg:['dmesg','커널 메시지'],
-  journalctl:['journalctl [-u <서비스>] [-n N] [-p err]','systemd 저널'],
+  journalctl:['journalctl [-u <유닛>] [-n N] [-p err] [-e]','systemd 저널 — SAP 는 sapstartsrv 유닛(SAPS4H_<NR>) 기록만 남는다. 인스턴스 내부는 dev_* 트레이스'],
   systemctl:['systemctl status|start|stop|restart|is-active <유닛> | systemctl list-units','systemd 유닛 관리 — SAP 인스턴스의 sapstartsrv 는 SAP<SID>_<NR>.service (start/stop 은 root)'],
   startsap:['startsap [r3|ascs]','SAP 시스템 기동 (deprecated — sapcontrol 권장, SAP Note 809477)'],
   stopsap:['stopsap [r3|ascs]','SAP 시스템 정지 (deprecated — sapcontrol 권장)'],

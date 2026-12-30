@@ -62,7 +62,11 @@ apl(array, cls) // 여러 줄 출력
 
 ## 결과물
 - `js/` · `css/` · `index.html` 직접 수정 → `python tools/build.py` 로 `dist/index.html` 동기화
-- 검증 4종 실행 후 결과 보고: `build.py --check` / `smoke.py` / `codex-review` / `node tools/behavior-test.mjs`
+- 상태 변경은 `setSapState`/`setDbState`/`setAscsState`/`setFault` 로만 (직접 대입 금지). AP 에서 DB 접속 가능 여부는 `dbAvail()` 로 판정
+- 새 명령은 `CMD_DOC`(js/08-runtime.js)에 사용법 등록, 실제 명령이 내지 않는 안내 문구는 괄호 친 `mu` 줄로만 출력
+- 장애·상태에 따라 로그에 행이 붙어야 하면 `LOG_OVERLAYS.push({id, files, path, cond, text})` (js/04-core.js 끝)
+- 파일을 스크립트로 고칠 때는 "새 내용을 먼저 계산한 뒤 쓰기" — 쓰기 모드로 먼저 열면 실패 시 파일이 비워진다
+- 검증 4종 실행 후 결과 보고: `build.py --check` / `smoke.py` / `codex-review`(기대 퀴즈 수 100) / `node tools/behavior-test.mjs`
   (새 명령·퀴즈를 추가했다면 behavior-test 에 해당 동작 검증도 추가)
 - 구현 완료 후 변경 요약을 팀장에게 반환
   (추가된 명령어, 수정된 라인 범위, 추정 출력 여부)

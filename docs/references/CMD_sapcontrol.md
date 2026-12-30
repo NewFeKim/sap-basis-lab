@@ -158,3 +158,39 @@ Enqueue Replicator 2 는 `_ENQR = enqr.sap…`(enq_replicator). `ps` 한 줄 자
 - 시뮬레이터가 그 뒤에 덧붙이는 `Dispatcher .... started` 류의 진행 줄은 학습용 표시(실제 출력 아님).
 - `startsap` 의 DB 확인 단계: `Checking <SID> Database` → `Database is running` (Note 1762827) / `Database is not available via R3trans` (KBA 1902347, 2274077).
   **⬜ 미반영** — 시뮬레이터의 startsap 은 이 줄 없이 WP 기동 단계에서 실패를 표시한다.
+
+---
+
+## 3차 검수 (2026-12-31) — 기동/정지 반환, 종료 코드, 나머지 함수 형식
+
+> aside 로 SAP for Me 에 로그인된 상태에서 Note/KBA 본문 확인.
+
+### Start / Stop 은 'OK' 만 돌려준다
+`sapcontrol -function Start` 의 출력은 타임스탬프 → `Start` → `OK` 세 줄이고 즉시 반환한다 (KBA 3770726, 2192740). 실제 기동은 비동기.
+`StartWait <timeout> <delay>` 는 끝까지 기다린 뒤 `OK` 또는 `FAIL: Timeout` (KBA 3235561).
+- **✅ 반영**: 예전의 `Dispatcher .... started` 류 진행 줄을 제거. 결과 안내는 괄호 친 시뮬레이터 설명 줄로만 표시
+
+### GetProcessList 종료 코드
+정지 상태의 GetProcessList 는 종료 코드 4 (KBA 1984140). 시뮬레이터: 3 = 전부 기동, 4 = 전부 정지, 2 = 그 외 → `echo $?` 로 확인
+- **⬜** 3·2 의 의미는 sapcontrol 도움말 기준(일반적으로 알려진 값) — Note 본문으로는 4 만 확인
+
+### GetSystemInstanceList 값 형식 (KBA 2261671)
+`<host>, 1, <port>, 0, 0.3, HDB, RED` — instanceNr 는 0 채움 없는 숫자, HANA 의 startPriority 는 0.3.
+- **✅ 반영**: instanceNr `0`/`1`, HANA `0.3`, features `HDB|HDB_WORKER`(PRIMARY/SECONDARY 꼬리표 제거), ASCS startPriority 1
+
+### 그 밖의 함수
+| 함수 | 형식 | 근거 |
+|---|---|---|
+| GetVersionInfo | `Filename, VersionInfo, Time` / `<path>/sapstartsrv, 722, patch <n>, changelist <n>, opt (<date>), linuxx86_64, <time>` | KBA 3318846, 2508911 |
+| GetAccessPointList | `address, port, protocol, processname, active` / `<ip>, 5<NR>13, HTTP, sapstartsrv, Yes` | KBA 2818099 |
+| GetAlertTree | `name, parent, ActualValue, description, Time, AnalyseTool, VisibleLevel, HighAlertValue, AlDescription, AlTime, Tid` | KBA 3227051 |
+| ABAPGetWPTable | `No, Typ, Pid, Status, Reason, Start, Err, Sem, Cpu, Time, Program, Client, User, Action, Table` | KBA 2791392 |
+
+- **✅ 반영** (AP·DB). GetAlertTree 의 노드 구성은 시뮬레이터 요약.
+- **⬜** GetQueueStatistic, GetInstanceProperties, HAGetFailoverConfig 의 정상 출력 샘플은 Note 에 없음 (뒤 두 함수는 미구현)
+- DB 인스턴스의 `ParameterValue` 는 **인스턴스 프로파일** 파라미터만 읽는다 — 예전의 HANA ini 값(indexserver/max_sessions 등) 제거
+
+### HANA 2.0 프로세스 구성 (KBA 3156329)
+`hdbdaemon, HDB Daemon` / `hdbcompileserver, HDB Compileserver` / `hdbindexserver, HDB Indexserver-<SID>` / `hdbnameserver, HDB Nameserver` / `hdbpreprocessor, HDB Preprocessor` / `hdbwebdispatcher, HDB Web Dispatcher` (+ 선택: xsengine, diserver, scriptserver)
+- 독립 statisticsserver 는 1.00.93 부터 indexserver 에 내장돼 프로세스로 존재하지 않는다 (KBA 2477204, 2147247)
+- **✅ 반영**: `hdbstatisticsserver` 제거, `hdbcompileserver` 추가 (GetProcessList · ps · HDB info · netstat · M_SERVICES)
