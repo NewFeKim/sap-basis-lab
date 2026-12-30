@@ -112,7 +112,13 @@ const CMDS={
         '    ps aux | grep dw            ps aux | grep dw | wc -l',
         '    cat dev_w0 | grep -i "error" | head -5',
         '    <cmd> | grep [-i|-v|-c|-n] | sort | uniq | head | tail | wc -l | less',
+        "    ps -ef | grep dw | awk '{print $2}'      cut -d: -f1 /etc/passwd",
+        "    cat <file> | sed -n '1,5p'               sed 's/old/new/g' <file>",
         '    ps aux > /tmp/out.txt       cat /tmp/out.txt',
+        '',
+        '  [명령 연결 / 도움말]',
+        '    cd /tmp ; ls            cmd1 && cmd2 (앞이 성공하면)      cmd1 || cmd2 (앞이 실패하면)',
+        '    echo $?  (직전 종료 상태)      <명령> --help      man <명령>',
         '',
         '  [OS 리소스]',
         '    df -h    free -m    top    uptime    vmstat',
@@ -239,8 +245,18 @@ const CMDS={
     showPager(content.split('\n'));
   },
   more(args){CMDS.less(args);},
-  sort(){ap('(파이프 내 sort 적용됨)','mu');},
-  uniq(){ap('(파이프 내 uniq 적용됨)','mu');},
+  // 텍스트 필터 — 파이프 뒤에서는 rc() 가 applyFilter 로 처리하고, 여기서는 "<명령> … <파일>" 형태를 처리한다
+  sort(args){runFileFilter('sort',args);},
+  uniq(args){runFileFilter('uniq',args);},
+  cut(args){runFileFilter('cut',args);},
+  sed(args){runFileFilter('sed',args);},
+  awk(args){runFileFilter('awk',args);},
+
+  man(args){
+    if(!args[0])return ap('What manual page do you want?','wa');
+    if(!Object.prototype.hasOwnProperty.call(CMDS,args[0]))return ap(`No manual entry for ${args[0]}`,'er');
+    cmdHelp(args[0]);
+  },
 
   chmod(args){
     if(args.length<2)return ap('사용법: chmod <mode> <file>','wa');
@@ -458,7 +474,7 @@ const CMDS={
   echo(args){
     // $VAR / ${VAR} 를 현재 서버 환경변수로 치환 (정의되지 않은 변수는 빈 문자열)
     const env=Object.fromEntries(getEnvList().map(e=>{const i=e.indexOf('=');return[e.slice(0,i),e.slice(i+1)];}));
-    ap(args.map(a=>a.replace(/\$\{?(\w+)\}?/g,(m,k)=>env[k]!==undefined?env[k]:'')).join(' '));
+    ap(args.map(a=>a.replace(/\$\?/g,String(_lastRc)).replace(/\$\{?(\w+)\}?/g,(m,k)=>env[k]!==undefined?env[k]:'')).join(' '));
   },
 
   su(args){

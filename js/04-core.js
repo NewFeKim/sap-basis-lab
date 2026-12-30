@@ -14,14 +14,19 @@ function up(){document.getElementById('pl').textContent=gp();}
 
 // 출력 캡처 — 파이프/리다이렉션 처리 중에는 화면 대신 배열에 모은다 (rc() 가 설정/해제)
 let _capture=null;
+// 직전 명령이 오류(er)를 출력했는지 — rc() 가 종료 상태($? · && · ||) 판정에 사용
+let _errSeen=false;
+const OUT_MAX=3000;  // 출력 DOM 상한 — 넘으면 가장 오래된 행부터 제거 (장시간 사용 시 무한 누적 방지)
 
 function ap(text,cls=''){
+  if(cls==='er')_errSeen=true;
   if(_capture){_capture.push({text:String(text),cls});return;}
   const o=document.getElementById('output');
   const d=document.createElement('div');
   d.className='ln'+(cls?' '+cls:'');
   d.textContent=text;
   o.appendChild(d);
+  while(o.childElementCount>OUT_MAX)o.removeChild(o.firstChild);
   o.scrollTop=o.scrollHeight;
 }
 function apl(lines,cls=''){lines.forEach(l=>ap(l,cls));}
@@ -370,6 +375,22 @@ function doVi(args){
   else ap('(내용 없음)','mu');
   ap('─'.repeat(50),'mu');
   ap(`"${args[0]}" ${(content||'').split('\n').length}L  (읽기전용)  :q 종료`,'mu');
+}
+
+// sort/uniq/cut/sed/awk 를 "파일 인자"로 실행 — 마지막 인자의 파일을 읽어 파이프 필터와 같은 구현(applyFilter)에 넘긴다
+function runFileFilter(cmd,args){
+  const last=args[args.length-1];
+  const pos=args.filter(x=>!x.startsWith('-')).length;
+  const needs=cmd==='awk'||cmd==='sed'?2:1;   // awk/sed 는 첫 인자가 프로그램
+  if(last===undefined||last.startsWith('-')||!isFile(rp(last))){
+    if(last!==undefined&&!last.startsWith('-')&&FS[rp(last)])return ap(`${cmd}: ${last}: Is a directory`,'er');
+    if(cmd!=='cut'&&pos>=needs)return ap(`${cmd}: ${last}: No such file or directory`,'er');
+    cmdHelp(cmd);return;
+  }
+  const lines=(FILES[rp(last)]||'').split('\n').map(t=>({text:t,cls:''}));
+  const res=applyFilter({cmd,args:args.slice(0,-1)},lines);
+  if(res.error)return ap(res.error,res.cls);
+  res.lines.forEach(l=>ap(l.text,l.cls));
 }
 
 /* ───────────────────────────────────────────

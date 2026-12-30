@@ -151,9 +151,43 @@ test('파이프: head / tail / wc -l / 3단 이상', () => {
 });
 test('파이프: 미지원 필터는 조용히 무시하지 않고 알린다', () => {
   const s = createSim();
-  ok(has(s.run('ps aux | awk x'), /command not found/));
+  ok(has(s.run('ps aux | xargs x'), /command not found/));
   ok(has(s.run('ps aux | vi'), /지원하지 않습니다/));
   ok(has(s.run('ps aux |'), /syntax error/));
+});
+test('파이프 필터 awk / sed / cut', () => {
+  const s = createSim();
+  eq(s.run("ps -ef | grep dw.sap | awk '{print $2}' | head -1").join(), '28472');
+  eq(s.run("ps -ef | awk '/dw.sap/ {n++} END {print n}'").join(), '6');
+  eq(s.run("cat /etc/passwd | awk -F: '$1==\"s4hadm\" {print $6}'").join(), '/home/s4hadm');
+  eq(s.run("cut -d: -f1 /etc/passwd | head -1").join(), 'root');
+  eq(s.run("echo a:b:c | cut -d: -f2,3").join(), 'b:c');
+  eq(s.run("echo hello world | sed 's/world/SAP/'").join(), 'hello SAP');
+  eq(s.run("sed -n '1p' /etc/hostname").join(), 's4happ01');
+  eq(s.run("cat /etc/hosts | sed '/^#/d' | wc -l").join(), s.run("grep -v -c '^#' /etc/hosts").join());
+  ok(has(s.run("ps -ef | awk '{print $1'"), /지원하지 않는 awk 구문/), '잘못된 awk 는 조용히 무시하지 않는다');
+  ok(has(s.run('awk'), /사용법/) && has(s.run("awk '{print $1}' /nope"), /No such file/));
+});
+test('명령 연결 ; && || 와 $?', () => {
+  const s = createSim();
+  eq(s.run('cd /tmp ; pwd').join(), '/tmp');
+  eq(s.run('ls /nope && echo yes').filter((l) => l === 'yes').length, 0, '&& 는 앞이 실패하면 실행하지 않는다');
+  ok(s.run('ls /nope || echo fallback').includes('fallback'), '|| 는 앞이 실패하면 실행');
+  ok(s.run('ls /tmp && echo ok1').includes('ok1'));
+  s.run('ls /nope'); eq(s.run('echo $?').join(), '1');
+  s.run('nosuchcmd'); eq(s.run('echo $?').join(), '127');
+  s.run('pwd'); eq(s.run('echo $?').join(), '0');
+  s.run('ps -ef | grep zzzzzz'); eq(s.run('echo $?').join(), '1', 'grep 불일치는 1');
+  eq(s.run('echo "a;b" ; echo c').join('|'), 'a;b|c', '따옴표 안의 ; 는 분리하지 않는다');
+  ok(has(s.run('pwd ;; pwd'), /syntax error/));
+  eq(s.run('pwd;').join(), '/tmp', '끝의 ; 는 허용');
+});
+test('--help / man: 사용법 요약', () => {
+  const s = createSim();
+  ok(has(s.run('grep --help'), /^사용법: grep/) && has(s.run('man sapcontrol'), /GetProcessList/));
+  ok(has(s.run('man nosuch'), /No manual entry/));
+  const undocumented = Object.keys(s.api.CMDS).filter((c) => !s.api.get('CMD_DOC')[c]);
+  ok(!undocumented.length, `CMD_DOC 누락: ${undocumented.join(', ')}`);
 });
 test('리다이렉션: SQL 의 > 와 <password> 는 리다이렉션이 아니다', () => {
   const s = createSim();
