@@ -1,7 +1,7 @@
 param(
   [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
   [string]$IndexPath = 'index.html',
-  [int]$ExpectedQuizCount = 82
+  [int]$ExpectedQuizCount = 95
 )
 
 $ErrorActionPreference = 'Stop'

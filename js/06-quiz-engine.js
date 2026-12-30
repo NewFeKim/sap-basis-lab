@@ -54,7 +54,7 @@ const QuizEngine={
     }
 
     // 2) initialState → 서버별 플래그에 기록 후 화면용 sapOn/dbOn 동기화
-    diskFullSim=false;memLowSim=false; // 이전 퀴즈의 장애 시뮬이 남지 않도록 초기화
+    resetSimExtras(); // 이전 실습의 장애 주입·ASCS 정지·HSR 역할이 남지 않도록 기본값으로
     if(q.initialState){
       if(q.initialState.sapOn!==undefined){
         if(activeServer==='ap2')ap2On=q.initialState.sapOn; else ap1On=q.initialState.sapOn;
@@ -62,10 +62,21 @@ const QuizEngine={
       if(q.initialState.dbOn!==undefined){
         if(activeServer==='db2')db2On=q.initialState.dbOn; else db1On=q.initialState.dbOn;
       }
-      _syncActiveFlags();
+      // 서버 지정 기동 상태 (HA 시나리오): servers:{db1:false, db2:true, ap2:true …}
+      const sv=q.initialState.servers||{};
+      if(sv.ap1!==undefined)ap1On=sv.ap1;
+      if(sv.ap2!==undefined)ap2On=sv.ap2;
+      if(sv.db1!==undefined)db1On=sv.db1;
+      if(sv.db2!==undefined)db2On=sv.db2;
+      if(q.initialState.ascsOn!==undefined)ascsOn=q.initialState.ascsOn;
+      if(q.initialState.srRole)srRole={...srRole,...q.initialState.srRole};
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;
+      (q.initialState.faults||[]).forEach(f=>{if(f in faults)faults[f]=true;});
+      if(typeof syncSrConfig==='function')syncSrConfig();
     }
+    _syncActiveFlags();
+    syncOverlays();
     this.active=true;
 
     document.getElementById('qz-done-banner').className='';
@@ -114,8 +125,7 @@ const QuizEngine={
     if(this.mode==='step'){
       const step=this._curStep();
       if(step&&step.expect.type==='state'){
-        const cur=step.expect.key==='sapOn'?sapOn:step.expect.key==='dbOn'?dbOn:undefined;
-        if(cur===step.expect.value)this._passStep();
+        if(simState(step.expect.key)===step.expect.value)this._passStep();
       }
     }else{
       this._checkFree();
@@ -143,9 +153,8 @@ const QuizEngine={
   _checkFree(){
     const g=this.quiz.freeform.goalState;
     if(!g||Object.keys(g).length===0)return; // goalState가 없거나 빈 객체면 자유 탐색 모드 — 자동 완료 없음
-    const done=(g.sapOn===undefined||sapOn===g.sapOn)
-             &&(g.dbOn===undefined||dbOn===g.dbOn)
-             &&(g.tab===undefined||activeTab===g.tab);
+    // goalState 의 모든 키가 현재 상태와 일치하면 완료 (키: sapOn·dbOn·ascsOn·tab·dbAvail·replActive·fault.<이름>·srRole.<db>)
+    const done=Object.entries(g).every(([k,v])=>simState(k)===v);
     if(done)this._complete();
   },
 
@@ -172,7 +181,7 @@ const QuizEngine={
 
   _complete(){
     this.active=false;
-    diskFullSim=false;memLowSim=false; // 시뮬 토글 해제
+    clearFaults(); // 장애 주입 해제 (기동 상태·HSR 역할은 실습 결과 그대로 둔다)
     QuizStorage.markDone(this.quiz.id);
     document.getElementById('qz-active').className='';
     const banner=document.getElementById('qz-done-banner');
@@ -189,8 +198,8 @@ const QuizEngine={
 
   abort(){
     if(!this.active)return;
-    diskFullSim=false;memLowSim=false;
     this.active=false;
+    clearFaults();
     this.quiz=null;
     document.getElementById('qz-active').className='';
     document.getElementById('qz-hint-box').className='';

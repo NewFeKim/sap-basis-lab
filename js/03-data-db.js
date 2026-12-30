@@ -26,7 +26,10 @@ const FS_DB={
   '/hana/shared/S4H/hdbclient':['hdbsql','hdbuserstore','libdbcapiHDB.so'],
   '/hana/data':[SID],
   '/hana/data/S4H':['mnt00001'],
-  '/hana/data/S4H/mnt00001':['hdb00001.dat','hdb00002.dat'],
+  // MDC 데이터 볼륨: hdb00001(SYSTEMDB nameserver) / hdb00003.00003(테넌트 S4H indexserver)
+  '/hana/data/S4H/mnt00001':['hdb00001','hdb00003.00003'],
+  '/hana/data/S4H/mnt00001/hdb00001':['datavolume_0000.dat','__DO_NOT_TOUCH_FILES_IN_THIS_DIRECTORY__'],
+  '/hana/data/S4H/mnt00001/hdb00003.00003':['datavolume_0000.dat','__DO_NOT_TOUCH_FILES_IN_THIS_DIRECTORY__'],
   '/hana/log':[SID],
   '/hana/log/S4H':['mnt00001'],
   '/hana/log/S4H/mnt00001':['hdblog00001.log','hdblog00002.log'],

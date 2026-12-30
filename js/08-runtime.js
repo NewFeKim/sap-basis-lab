@@ -450,7 +450,7 @@ const CMD_DOC={
   clear:['clear','화면 지우기 (Ctrl+L)'],
   dmesg:['dmesg','커널 메시지'],
   journalctl:['journalctl [-u <서비스>] [-n N] [-p err]','systemd 저널'],
-  systemctl:['systemctl status <서비스>','서비스 상태'],
+  systemctl:['systemctl status|start|stop|restart|is-active <유닛> | systemctl list-units','systemd 유닛 관리 — SAP 인스턴스의 sapstartsrv 는 SAP<SID>_<NR>.service (start/stop 은 root)'],
   startsap:['startsap [r3|ascs]','SAP 시스템 기동 (deprecated — sapcontrol 권장, SAP Note 809477)'],
   stopsap:['stopsap [r3|ascs]','SAP 시스템 정지 (deprecated — sapcontrol 권장)'],
   sapcontrol:['sapcontrol -nr <NR> -function <함수> [인자]','sapstartsrv 웹서비스 호출. 함수: GetProcessList, GetSystemInstanceList, Start, Stop, StartSystem, StopSystem, StartService <SID>, RestartService, ABAPGetWPTable, GetQueueStatistic, ABAPReadSyslog, GetAlertTree, GetVersionInfo, GetEnvironment, ParameterValue <이름>'],
@@ -469,6 +469,9 @@ const CMD_DOC={
   hdbuserstore:['hdbuserstore list | get <KEY> | set <KEY> <host:port> <사용자> <암호> | delete <KEY>','보안 사용자 저장소(접속 키) 관리'],
   hdbbackupdiag:['hdbbackupdiag --check','백업 카탈로그/파일 진단'],
   hdbbackupcheck:['hdbbackupcheck <백업 파일 접두>','백업 파일 무결성 검사'],
+  'HDBSettings.sh':['HDBSettings.sh systemReplicationStatus.py | landscapeHostConfiguration.py','HANA 환경을 설정한 뒤 Python 지원 스크립트 실행 — 복제 상태(종료 코드 15=ACTIVE)·호스트 구성 확인'],
+  python:['python <스크립트.py>','cdpy(python_support) 디렉터리에서 systemReplicationStatus.py / landscapeHostConfiguration.py 실행'],
+  fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
   which:['which <명령>','명령의 실행 파일 경로'],
   help:['help','현재 서버에서 쓸 수 있는 명령 목록'],
@@ -507,7 +510,11 @@ const hasCmd=c=>Object.prototype.hasOwnProperty.call(CMDS,c);
 
 // 명령 1개(파이프·리다이렉션 포함) 실행. 반환: 종료 상태
 function runOne(text,input){
-  _errSeen=false;
+  const rc=runOneRaw(text,input);
+  return _cmdRc!==null?_cmdRc:rc;   // 명령이 setRc() 로 종료 코드를 직접 지정한 경우 우선
+}
+function runOneRaw(text,input){
+  _errSeen=false;_cmdRc=null;
   // 명령 실행 후 퀴즈 검증 (cmd 즉시 / state 는 setSapState·setDbState 가 직접 통지 + 2초 뒤 보조 확인)
   const quizHook=()=>{
     if(typeof QuizEngine==='undefined')return;

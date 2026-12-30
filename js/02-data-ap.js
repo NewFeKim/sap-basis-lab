@@ -120,7 +120,6 @@ DIR_EXECUTABLE = /usr/sap/S4H/D00/exe
 rdisp/myname = s4happ01_S4H_00
 rdisp/mshost = s4happ01
 rdisp/msserv = sapmsS4H
-ms/server_port_0 = PROT=HTTP,PORT=8100
 dbs/hdb/dbhost = s4hdb01.corp.com
 dbs/hdb/dbname = S4H
 dbs/hdb/schema = SAPABAP1`,

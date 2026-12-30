@@ -58,6 +58,17 @@ let db1On=true;   // DB1 독립 기동 상태
 // DB2 서버 상태 (이중화 전용)
 let db2Cwd='/hana/shared/S4H', db2User='s4hadm', db2On=true; // HSR 양쪽 사이트는 동일 SID/<sid>adm
 
+// ASCS01 (메시지 서버 + 엔큐 서버, AP1 호스트) — ABAP 인스턴스(D00)와 독립적으로 기동/정지된다
+let ascsOn=true;
+// HANA System Replication 역할 — hdbnsutil -sr_takeover / -sr_register 로 바뀐다
+//  'primary' | 'secondary'(Primary 에 등록돼 복제 수신)
+let srRole={db1:'primary',db2:'secondary'};
+// 장애 주입 플래그 — 반드시 setFault() 로만 변경 (04-core.js). 디스크 풀/메모리 부족은 아래 diskFullSim/memLowSim
+const faults={wpCrash:false,hanaSvcFail:false,startsrvDown:false};
+// hanaSvcFail 의 원인 파일(소유자가 root 로 바뀐 데이터 볼륨) — chown 으로 바로잡으면 _hsfCauseFixed=true, 그 뒤 재기동해야 정상화
+const HSF_FILE='/hana/data/S4H/mnt00001/hdb00003.00003/datavolume_0000.dat';
+let _hsfCauseFixed=false;
+
 // 현재 활성 상태 (탭 전환 시 교체)
 let cwd=apCwd, user=apUser;
 let hist=[], hidx=-1, pagerLines=[], pagerPos=0, pagerActive=false;

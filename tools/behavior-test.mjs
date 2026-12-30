@@ -158,7 +158,7 @@ test('파이프: 미지원 필터는 조용히 무시하지 않고 알린다', (
 test('파이프 필터 awk / sed / cut', () => {
   const s = createSim();
   eq(s.run("ps -ef | grep dw.sap | awk '{print $2}' | head -1").join(), '28472');
-  eq(s.run("ps -ef | awk '/dw.sap/ {n++} END {print n}'").join(), '6');
+  eq(s.run("ps -ef | awk '/dw.sap/ {n++} END {print n}'").join(), '14', '디스패처 1 + Work Process 13');
   eq(s.run("cat /etc/passwd | awk -F: '$1==\"s4hadm\" {print $6}'").join(), '/home/s4hadm');
   eq(s.run("cut -d: -f1 /etc/passwd | head -1").join(), 'root');
   eq(s.run("echo a:b:c | cut -d: -f2,3").join(), 'b:c');
@@ -382,7 +382,7 @@ test('모드 전환 시 현재 서버의 cwd 보존', () => {
 });
 
 /* ═══ 5. 퀴즈 ═══ */
-console.log('\n[5] 퀴즈 엔진 / 82개 시나리오');
+console.log('\n[5] 퀴즈 엔진 / 전 시나리오 완주');
 test('DB 탭에서 AP 퀴즈 시작해도 initialState 유지', () => {
   const s = createSim(); s.api.switchServer('db1');
   const q = s.api.QUIZZES.find((x) => x.tab === 'ap' && x.initialState && x.initialState.sapOn === false);
@@ -396,11 +396,12 @@ test('이중화 모드의 AP2/DB2 에서 일반 퀴즈 시작 → Primary 쪽으
   s.api.QuizEngine.start(q.id);
   eq(s.state().activeServer, 'db1');
 });
-test('퀴즈 정의: 82개 / ID 중복 없음 / haOnly 5개', () => {
+const QUIZ_TOTAL = 95, QUIZ_HA = 10;   // 퀴즈를 추가·삭제하면 여기와 codex-review 기대값(CLAUDE.md, ci.yml)을 함께 갱신
+test(`퀴즈 정의: ${QUIZ_TOTAL}개 / ID 중복 없음 / haOnly ${QUIZ_HA}개`, () => {
   const s = createSim(); const Q = s.api.QUIZZES;
-  eq(Q.length, 82);
-  eq(new Set(Q.map((x) => x.id)).size, 82);
-  eq(Q.filter((x) => x.haOnly).length, 5);
+  eq(Q.length, QUIZ_TOTAL);
+  eq(new Set(Q.map((x) => x.id)).size, QUIZ_TOTAL);
+  eq(Q.filter((x) => x.haOnly).length, QUIZ_HA);
 });
 
 // 힌트에서 실행할 명령 추출: 힌트 전체가 패턴에 맞으면 그대로, 아니면 설명 문구 앞부분
@@ -418,7 +419,7 @@ function hintCommand(step) {
 const ERRORISH = /command not found|검색 결과 없음|일치하는 행 없음|No such file|지원하지 않습니다|not supported|unknown option|unknown command|syntax error|파라미터 없음|NIECONN_REFUSED|Connection refused|Permission denied|does not exist|Is a directory/;
 const NOISE = /^✔|^✗|^─+$|^═+$|퀴즈 완료|^▶|^\s+모드:/;
 
-test('82개 퀴즈: 힌트대로 입력하면 단계별 모드가 끝까지 완료되고, 힌트 명령이 오류/빈 출력이 아니다', () => {
+test('전 퀴즈: 힌트대로 입력하면 단계별 모드가 끝까지 완료되고, 힌트 명령이 오류/빈 출력이 아니다', () => {
   const ids = createSim().api.QUIZZES.map((q) => q.id);
   const problems = [];
   for (const id of ids) {
@@ -438,7 +439,9 @@ test('82개 퀴즈: 힌트대로 입력하면 단계별 모드가 끝까지 완�
       else if (e.type === 'cmd') {
         const cmd = hintCommand(step);
         if (!cmd) { problems.push(`${tag} 힌트에서 정답 명령을 추출할 수 없음: "${step.hint}"`); return; }
-        const outLines = s.run(cmd).filter((l) => !NOISE.test(l));
+        // 퀴즈 완료 배너(═══) 뒤에 나오는 완료 해설은 명령 출력이 아니므로 제외
+        const all = s.run(cmd), cut = all.findIndex((l) => /^═+$/.test(l));
+        const outLines = (cut >= 0 ? all.slice(0, cut) : all).filter((l) => !NOISE.test(l));
         // 파일 내용에 들어 있는 Usage 문구 등은 오류가 아니므로 cat/vi/less 류는 제외
         const bad = /^(cat|vi|vim|less|more|head|tail)\s/.test(cmd) ? null : outLines.find((l) => ERRORISH.test(l));
         const expectFail = /거부|refused|실패|fail|오류|에러|error|차단|불가|없/i.test(`${step.instruction} ${step.feedback || ''}`);
@@ -459,6 +462,170 @@ test('자유 모드: goalState 달성 시 자동 완료 (Q001)', () => {
   ok(s.api.QuizEngine.active, 'DB 만 기동한 시점엔 미완료');
   s.api.switchServer('ap1'); s.run('sapcontrol -nr 00 -function Start'); s.flush();
   ok(!s.api.QuizEngine.active && s.api.QuizStorage.isDone('Q001'));
+});
+
+/* ═══ 7. 장애 주입 ═══ */
+console.log('\n[7] 장애 주입 (fault) / ASCS / 종료 코드');
+test('ASCS01 은 D00 과 독립: -nr 00 Stop 은 ASCS 를 남기고, stopsap 은 함께 내린다', () => {
+  const s = createSim();
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush();
+  eq(s.api.get('ap1On'), false); eq(s.api.get('ascsOn'), true);
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /msg_server, MessageServer, GREEN/));
+  ok(has(s.run('ps -ef'), /ms\.sapS4H_ASCS01/) && !has(s.run('ps -ef'), /dw\.sapS4H_D00/));
+  s.run('startsap'); s.flush(); eq(s.api.get('ap1On'), true);
+  s.run('stopsap'); s.flush();
+  eq(s.api.get('ap1On'), false); eq(s.api.get('ascsOn'), false);
+  ok(!has(s.run('netstat -tlnp'), /:3601 |:3200 /));
+  s.run('startsap'); s.flush();
+  eq(s.api.get('ap1On'), true); eq(s.api.get('ascsOn'), true);
+  ok(has(s.run('netstat -tlnp'), /:3601 /) && has(s.run('netstat -tlnp'), /:3901 /), '메시지 서버 포트는 ASCS 번호(01)를 따른다');
+});
+test('sapcontrol GetProcessList 종료 코드: 3=전부 기동, 4=전부 정지, 2=일부', () => {
+  const s = createSim();
+  s.run('sapcontrol -nr 00 -function GetProcessList'); eq(s.run('echo $?').join(), '3');
+  s.run('fault on msdown'); s.run('sapcontrol -nr 00 -function GetProcessList'); eq(s.run('echo $?').join(), '2');
+  s.run('fault off all');
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush();
+  s.run('sapcontrol -nr 00 -function GetProcessList'); eq(s.run('echo $?').join(), '4');
+});
+test('fault wpcrash: WP 표·dev_disp·dev_w2·syslog 가 같은 사건을 보여 주고, 해제하면 원상 복구', () => {
+  const s = createSim();
+  const disp = '/usr/sap/S4H/D00/work/dev_disp';
+  const before = s.run(`wc -l ${disp}`).join();
+  s.run('fault on wpcrash');
+  ok(has(s.run('sapcontrol -nr 00 -function ABAPGetWPTable'), /^2, DIA, 31544, Wait, , yes, 1,/));
+  ok(has(s.run(`grep DpHdlDeadWp ${disp}`), /W2 \(pid 28493\) died \(severity=0, status=11\)/));
+  ok(has(s.run('grep -i signal /usr/sap/S4H/D00/work/dev_w2'), /signal \( 11\)/));
+  ok(has(s.run('ps -ef'), /^s4hadm\s+31544 .*dw\.sapS4H_D00/) && !has(s.run('ps -ef'), /^s4hadm\s+28493 /));
+  ok(has(s.run('sapcontrol -nr 00 -function ABAPReadSyslog'), /Start Workproc 2/));
+  s.run('fault off wpcrash');
+  eq(s.run(`wc -l ${disp}`).join(), before, 'dev_disp 가 원래 내용으로 돌아와야 함');
+  ok(!has(s.run('sapcontrol -nr 00 -function ABAPGetWPTable'), /31544/));
+});
+test('fault msdown: 디스패처 YELLOW → ASCS 기동으로 복구 (AP2 도 영향)', () => {
+  const s = createSim(); s.api.setHaMode(true);
+  s.run('fault on msdown');
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /disp\+work, Dispatcher, YELLOW, Running but not connected to Message Server/));
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /msg_server, MessageServer, GRAY, Stopped/));
+  ok(has(s.run('lgtst -H s4happ01 -S sapmsS4H'), /cannot connect to message server/));
+  ok(has(s.run('grep MsIAttachEx /usr/sap/S4H/D00/work/dev_disp'), /s4happ01\/3901 failed \(rc=NIECONN_REFUSED\)/));
+  s.api.switchServer('ap2');
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /YELLOW, Running but not connected/), 'AP2(D01)도 메시지 서버를 잃는다');
+  s.api.switchServer('ap1');
+  s.run('sapcontrol -nr 01 -function Start'); s.flush();
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /GREEN, Running, Message Server connection ok/));
+  ok(has(s.run('lgtst -H s4happ01 -S sapmsS4H'), /^\[s4happ01_S4H_00\]/) && !has(s.run('grep -c MsIAttachEx /usr/sap/S4H/D00/work/dev_disp'), /^[1-9]/));
+});
+test('fault startsrv: sapcontrol 거부 · 인스턴스는 생존 → StartService 로 복구', () => {
+  const s = createSim();
+  s.run('fault on startsrv');
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /NIECONN_REFUSED/));
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /msg_server.*GREEN/), 'ASCS 의 sapstartsrv 는 별개');
+  const ps = s.run('ps -ef');
+  ok(has(ps, /dw\.sapS4H_D00/) && !has(ps, /D00\/exe\/sapstartsrv/) && has(ps, /ASCS01\/exe\/sapstartsrv/));
+  ok(!has(s.run('netstat -tlnp'), /:50013 /) && has(s.run('netstat -tlnp'), /:50113 /));
+  ok(has(s.run('systemctl status SAPS4H_00'), /Active: failed/));
+  ok(has(s.run('systemctl start SAPS4H_00'), /Interactive authentication required/), '<sid>adm 은 유닛을 시작할 수 없다');
+  ok(has(s.run('sapcontrol -nr 00 -function StartService S4H'), /^OK$/));
+  eq(s.api.get('faults').startsrvDown, false);
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /disp\+work, Dispatcher, GREEN/));
+  ok(has(s.run('systemctl status SAPS4H_00'), /Active: active \(running\)/));
+  ok(has(s.run('systemctl status hdbdaemon'), /could not be found/), '존재하지 않는 유닛');
+});
+test('fault hanasvc: indexserver RED → 원인(chown) 해소 + 재기동해야 정상화', () => {
+  const s = createSim(); s.api.switchServer('db1');
+  s.run('fault on hanasvc');
+  const gp = () => s.run('sapcontrol -nr 00 -function GetProcessList');
+  ok(has(gp(), /^hdbindexserver, HDB Indexserver-S4H, RED, Stopped, , , -1$/) && has(gp(), /^hdbnameserver, HDB Nameserver, GREEN/));
+  ok(!has(s.run('HDB info'), /\\_ hdbindexserver/) && has(s.run('HDB info'), /\\_ hdbnameserver/));
+  ok(has(s.run('hdbsql -i 00 -d S4H -u SYSTEM -p x "SELECT * FROM M_DATABASES"'), /Connection refused/));
+  ok(has(s.run('hdbsql -i 00 -d SYSTEMDB -u SYSTEM -p x "SELECT * FROM M_SERVICES"'), /^indexserver\s+s4hdb01\s+30003\s+NO/));
+  ok(has(s.run('grep -i denied /usr/sap/S4H/HDB00/trace/indexserver_s4hdb01.30003.000.trc'), /Permission denied/));
+  ok(has(s.run('ls -l /hana/data/S4H/mnt00001/hdb00003.00003'), /root\s+root\s.*datavolume_0000\.dat/));
+  s.api.switchServer('ap1');
+  ok(has(s.run('R3trans -d'), /R3trans finished \(0012\)/), 'ABAP 은 테넌트에 접속하지 못한다');
+  s.api.switchServer('db1');
+  // 원인을 그대로 두고 재기동 → 같은 실패
+  s.run('HDB stop'); s.flush(); s.run('HDB start'); s.flush();
+  ok(has(gp(), /hdbindexserver.*RED/), '원인 미해소 시 재기동해도 RED');
+  const f = '/hana/data/S4H/mnt00001/hdb00003.00003/datavolume_0000.dat';
+  ok(has(s.run(`chown s4hadm:sapsys ${f}`), /Operation not permitted/), 'chown 은 root 만');
+  s.run('su - root'); s.run(`chown s4hadm:sapsys ${f}`); s.run('exit');
+  ok(has(gp(), /hdbindexserver.*RED/), 'chown 만으로는 서비스가 올라오지 않는다');
+  s.run('HDB stop'); s.flush(); s.run('HDB start'); s.flush();
+  ok(has(gp(), /^hdbindexserver, HDB Indexserver-S4H, GREEN, Running/));
+  eq(s.api.get('faults').hanaSvcFail, false);
+});
+test('DB 정지: R3trans 0012 + trans.log(rc=111) + 종료 코드 12, 복구 후 0000', () => {
+  const s = createSim();
+  s.run('fault on dbdown'); s.run('cd /tmp');
+  ok(has(s.run('R3trans -d'), /^R3trans finished \(0012\)\.$/)); 
+  s.run('R3trans -d'); eq(s.run('echo $?').join(), '12');
+  ok(has(s.run('cat trans.log'), /rc=111:Connection refused \(s4hdb01\.corp\.com:30015\)/));
+  ok(has(s.run('grep 10709 /usr/sap/S4H/D00/work/dev_w0'), /sql error -10709 performing CON/));
+  s.run('fault off dbdown');
+  ok(has(s.run('R3trans -d'), /^R3trans finished \(0000\)\.$/));
+  ok(!has(s.run('grep -c 10709 /usr/sap/S4H/D00/work/dev_w0'), /^[1-9]/), '복구 후 dev_w0 의 장애 행 제거');
+});
+test('퀴즈 종료(중단/완료) 시 장애 주입 해제, 새 퀴즈 시작 시 ASCS·HSR 역할 초기화', () => {
+  const s = createSim();
+  s.api.QuizEngine.start('F001'); eq(s.api.get('faults').wpCrash, true);
+  s.api.QuizEngine.abort(); eq(s.api.get('faults').wpCrash, false);
+  s.api.QuizEngine.start('F003'); eq(s.api.get('ascsOn'), false);
+  s.api.QuizEngine.abort();
+  s.api.QuizEngine.start('Q001'); eq(s.api.get('ascsOn'), true, '다른 퀴즈를 시작하면 ASCS 정지가 남지 않는다');
+});
+
+/* ═══ 8. HSR 테이크오버 ═══ */
+console.log('\n[8] HANA System Replication 테이크오버 / 재등록');
+const REG = 'hdbnsutil -sr_register --remoteHost=s4hdb02 --remoteInstance=00 --replicationMode=sync --operationMode=logreplay --name=SITE_1';
+test('테이크오버: Secondary 승격 → SQL 포트 개방, 옛 Primary 는 자동 정지되지 않는다', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db1');
+  ok(has(s.run('hdbnsutil -sr_takeover'), /already primary site, cannot take over/));
+  s.api.switchServer('db2');
+  ok(has(s.run('hdbsql -i 00 -u SYSTEM -p x "SELECT * FROM M_DATABASES"'), /Connection refused/));
+  const out = s.run('hdbnsutil -sr_takeover');
+  ok(has(out, /^done\.$/) && has(out, /아직 Primary 로 기동 중/), out.join(' / '));
+  eq(s.api.get('srRole').db2, 'primary'); eq(s.api.get('db1On'), true, '옛 Primary 는 그대로');
+  ok(has(s.run('hdbnsutil -sr_state'), /^mode: primary$/));
+  ok(has(s.run('hdbsql -i 00 -u SYSTEM -p x "SELECT * FROM M_DATABASES"'), /^S4H\s+S4H\s+YES/), '승격 후 SQL 접속 가능');
+  ok(has(s.run('netstat -tlnp'), /:30015 /));
+  ok(has(s.run('cat /hana/shared/S4H/global/hdb/custom/config/global.ini'), /^mode\s+= primary$/), 'global.ini 반영');
+});
+test('재등록: 정지 상태 + 올바른 Primary 지정 → Secondary 로 복제 재개 (종료 코드 15/12)', () => {
+  const s = createSim(); s.api.setHaMode(true);
+  s.api.switchServer('db1'); s.run('HDB stop'); s.flush();
+  s.api.switchServer('db2'); s.run('hdbnsutil -sr_takeover');
+  ok(has(s.run('HDBSettings.sh systemReplicationStatus.py'), /no secondary sites attached/)); eq(s.run('echo $?').join(), '10');
+  s.api.switchServer('ap1');
+  ok(has(s.run('R3trans -d'), /finished \(0000\)/), 'DB1 이 내려가 있어도 새 Primary(DB2)로 접속');
+  s.api.switchServer('db1');
+  ok(has(s.run('hdbnsutil -sr_state'), /^online: false$/) && has(s.run('hdbnsutil -sr_state'), /^mode: primary$/));
+  ok(has(s.run(REG.replace('s4hdb02', 's4happ01')), /unable to contact primary site/), '엉뚱한 호스트');
+  eq(s.api.get('srRole').db1, 'primary');
+  const out = s.run(REG);
+  ok(has(out, /^adding site \.\.\.$/) && has(out, /^collecting information \.\.\.$/) && has(out, /^done\.$/), out.join(' / '));
+  eq(s.api.get('srRole').db1, 'secondary');
+  ok(has(s.run('cat /hana/shared/S4H/global/hdb/custom/config/global.ini'), /^operation_mode = logreplay$/));
+  eq(s.api.get('replActive')(), false, '기동 전에는 복제 비활성');
+  s.run('HDB start'); s.flush();
+  eq(s.api.get('replActive')(), true);
+  ok(has(s.run('hdbnsutil -sr_state'), /^mode: sync$/) && has(s.run('hdbnsutil -sr_state'), /^primary masters: s4hdb02$/));
+  ok(has(s.run('HDBSettings.sh systemReplicationStatus.py'), /not the primary system replication site/)); eq(s.run('echo $?').join(), '12');
+  s.api.switchServer('db2');
+  const st = s.run('HDBSettings.sh systemReplicationStatus.py');
+  ok(has(st, /overall system replication status: ACTIVE/) && has(st, /\| s4hdb02 .*\| s4hdb01 .*\| ACTIVE/), st.join(' / '));
+  s.run('HDBSettings.sh systemReplicationStatus.py'); eq(s.run('echo $?').join(), '15');
+  ok(has(s.run('hdbsql -i 00 -u SYSTEM -p x "SELECT * FROM M_SERVICE_REPLICATION"'), /s4hdb02\s+30003.*s4hdb01.*ACTIVE/));
+});
+test('sr_register 는 기동 중에는 거부, 모드를 바꾸면 HSR 역할 초기화', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db2'); s.run('hdbnsutil -sr_takeover');
+  s.api.switchServer('db1');
+  ok(has(s.run(REG), /기동 중/)); eq(s.api.get('srRole').db1, 'primary');
+  s.api.setHaMode(false);
+  eq(s.api.get('srRole').db2, 'secondary');
+  s.api.switchServer('db1');
+  ok(has(s.run('hdbnsutil -sr_state'), /^has secondaries\/consumers attached: true$/));
 });
 
 /* ═══ 6. 데이터 정합성 ═══ */
