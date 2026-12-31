@@ -10,10 +10,11 @@
 | 항목 | 값 |
 |---|---|
 | **앱 버전** | v0.100 |
-| **작업 브랜치** | `fix/terminal-parsing-ha-state` (main 미병합 · 로컬 커밋 · 푸시/PR 전) |
-| **최신 작업** | 전수 분석 이슈 11건 수정 + 동작 테스트/CI 도입 (2026-12-31) |
+| **작업 브랜치** | `feat/faults-takeover-shell-a11y` — `fix/terminal-parsing-ha-state` 위에 쌓음. 둘 다 main 미병합 · 로컬 커밋 · **푸시 전** |
+| **최신 작업** | 개발 묶음 6종 완료 (셸·접근성·장애 주입·HSR 테이크오버·Host Agent/OS 명령·콘텐츠 검수) — 2026-12-31 |
 | **갱신 날짜** | 2026-12-31 |
-| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist) · behavior-test 36/36 · 브라우저 수동 확인(콘솔 에러 없음) |
+| **규모** | 명령 95개 · 퀴즈 100개(단일 90 + HA 전용 10 · 초급 51 / 중급 28 / 고급 21) |
+| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist, 기대값 100) · behavior-test 60/60 · 브라우저 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
 
 ---
@@ -58,6 +59,34 @@
     - `hdbnsutil -sr_state` 를 KBA 3193844/3110398 + help.sap.com 형식으로 재작성(오프라인 `online: false`)
     - `dpmon` 은 7.40 SP2 이후 형식 샘플이 Note 에 없어 미변경. behavior-test 33 → 36
 
+
+### 이어서 한 일 — 개발 묶음 6종 (`feat/faults-takeover-shell-a11y`, 2026-12-31)
+
+사용자가 승인한 6개 묶음을 순서대로 구현. 근거는 aside 로 SAP for Me(로그인 상태) KBA·Note 본문을 조사해 `docs/references/` 에 기록.
+
+| 커밋 | 묶음 | 내용 |
+|---|---|---|
+| `0a018a8` | 4. 셸 현실감 | `;` `&&` `||` 연결, `$?`, 파이프 필터 `cut`/`sed`/`awk`, `--help`/`man`(`CMD_DOC`), 경로 실행, 출력 DOM 상한 |
+| `07fc8cc` | 6. 접근성·학습 경험 | 클릭 요소 94개를 `<button>` 으로, aria 속성, 퀴즈 검색·난이도·미완료 필터, 완료 해설, Star 버튼이 퀴즈 버튼을 가리던 문제 수정 |
+| `5e39e1a` | 1. 장애 주입 + 2. HSR 테이크오버 | 상태 모델(`ascsOn`·`faults`·`srRole`·`LOG_OVERLAYS`·`_stateChanged`), 장애 5종, `fault` 명령, `-sr_takeover`/`-sr_register`, 복제 상태 스크립트, 퀴즈 F001~F008·HA006~HA010 |
+| `d66069b` | 3. 누락 명령군 | Host Agent, `ipcs`/`cleanipc`, `mount`/`lsblk`/`ip`/`ulimit`/`sysctl`/`crontab`/`rpm`/`which`, 이동 별칭, 퀴즈 S001~S005 |
+| `f7cbba6` | 5. 콘텐츠 검수 잔여 | `sapcontrol` 나머지 함수 형식, 프로파일·트레이스 내용 채우기("파일 내용 없음" 0건), `file` 명령 |
+| (이 커밋) | 문서 | 참고 문서·시나리오 명세·CLAUDE.md·README·SAVEPOINT, 상태 확인 단계 즉시 통과 |
+
+이번에 바로잡은 기존 오류(근거 확보 후 수정)
+- `sapcontrol Start/Stop` 이 진행 줄을 출력하던 것 → 실제로는 `OK` 만 반환(비동기)
+- 메시지 서버 포트 3600/8100 → ASCS01 이므로 3601/3901/8101
+- HANA 프로세스에 `hdbstatisticsserver` 가 있던 것 → HANA 2.0 에는 없음, `hdbcompileserver` 추가
+- systemd 유닛 `hdbdaemon`·`sapstartsrv_S4H_00` → 실제는 `SAP<SID>_<NR>.service`
+- HANA 트레이스 위치 `/usr/sap/S4H/HDB00/trace` → `/usr/sap/S4H/HDB00/<host>/trace` (예전 경로는 `rp()` 가 연결)
+- `/sapmnt`·`/usr/sap/trans` 가 로컬 디스크로 표시되던 것 → NFS (CLAUDE.md 기준과 일치)
+- `startsap`/`stopsap`/`HDB start`/`HDB stop`/`R3trans -d`/`lgtst`/`sappfpar`/`tp` 출력을 KBA 형식으로
+
+작업 중 사고 1건 (복구 완료): 파일 수정 스크립트가 "쓰기 모드로 연 뒤 내용을 계산"하는 구조라 계산이 실패하자
+`js/03-data-db.js` 가 빈 파일이 됨 → `git checkout` 으로 직전 커밋 상태로 복구하고 "계산 후 쓰기"로 바꿔 재적용. 유실 없음.
+
+SAP for Me 조사 메모: 조사 3건을 병렬로 돌리자 서버가 "too many requests" 로 요청을 거부하기 시작함 — 다음에는 한 번에 1~2건만.
+
 ---
 
 ## 다음 우선순위 작업
@@ -78,18 +107,20 @@
 - [x] hdbcons 실행/퀴즈 힌트에 "프로덕션 주의" 경고 문구 추가
 - [x] hdbbackupcheck 명령어 추가 (암호화 백업 무결성 검증, SAP Note 2165194)
 
-### 1순위 — 브랜치 마무리
-- [ ] `fix/terminal-parsing-ha-state` 푸시 → PR 생성 → Codex 리뷰 → (사용자) 머지
+### 1순위 — 브랜치 마무리 (사용자 결정 대기)
+- [ ] 푸시가 막혀 있음: `gh` 토큰에 `workflow` 권한이 없어 `.github/workflows/ci.yml` 이 포함된 푸시가 거부됨
+      → 사용자가 `gh auth refresh -h github.com -s workflow` 실행 후 푸시. (2026-12-31 사용자가 "일단 보류"로 결정)
+- [ ] 푸시 순서: `fix/terminal-parsing-ha-state` → PR, 이어서 `feat/faults-takeover-shell-a11y` (fix 위에 쌓은 브랜치)
 - [ ] 머지 후 GitHub Actions CI 첫 실행 결과 확인
 
-### 2순위 — 실제 SAP 환경 출력 샘플 수집
-- [ ] NotebookLM 워크플로우 통해 실제 명령어 출력 샘플 확보
-  - 대상: sapcontrol GetProcessList(정지 상태 포함), hdbnsutil -sr_state, tp showbuffer, ps 프로세스명, saposcol
-  - 방법: 서칭자 서브에이전트 → docs/references/ 저장 → js/ 소스 반영
+### 2순위 — 근거 미확보(⬜) 항목 검수
+- [ ] `docs/references/CMD_*.md` 의 ⬜ 항목 — Note 에 샘플이 없는 것은 실환경 출력이 필요 (README Contribution 섹션에 요약)
+- [ ] 교육용으로 구성한 장애 트레이스(HANA indexserver 실패 원인 등)를 실제 사례 KBA 로 교체
 
 ### 3순위 — 남은 개선 후보 (CLAUDE.md "남은 작업 후보" 참조)
-- [ ] DB2(Secondary) 전용 출력 확대, `;`/`&&` 명령 연결, 접근성(키보드 포커스), 출력 DOM 상한
-- [ ] 내용 없는 파일 채우기 (AP 42개 / DB 28개), 루트 구 문서 정리
+- [ ] ASCS/ERS 이중화·클러스터(pacemaker), DB2(Secondary) 전용 출력 확대
+- [ ] `xargs`·`tr`·명령 치환 등 셸 기능, `ls` 다중 경로
+- [ ] 영어 지원 여부 결정, 루트 구 문서 정리
 
 ---
 
@@ -108,6 +139,11 @@
 | AP2/DB2 파일시스템은 파생 생성 | AP1/DB1 데이터 한 벌만 유지보수하고 호스트·인스턴스명만 치환 (`_toAp2`/`_toDb2`) |
 | 파이프는 출력 캡처(`_capture`) 후 필터 | DOM 숨김 방식 대신 행 배열을 변환 — 다단계·`wc`·`head` 가 실제 셸과 같은 결과 |
 | 동작 테스트는 Node `vm` + 가짜 DOM | 무의존성 원칙 유지하면서 명령·퀴즈 동작을 CI 에서 검증 |
+| 상태 변경은 `_stateChanged()` 한 곳으로 | `setSapState`/`setDbState`/`setAscsState`/`setFault` 가 화면 플래그·로그 덧붙임·퀴즈 통지를 한 번에 — 명령마다 따로 챙기지 않는다 |
+| 장애는 "플래그 + 로그 덧붙임(`LOG_OVERLAYS`)" | 장애마다 전용 출력 분기를 만들지 않고, 모든 명령이 같은 상태를 읽게 해 서로 어긋나지 않는다. 해제하면 파일이 원래대로 |
+| HSR 은 역할 모델(`srRole`) | "DB1=Primary" 고정 가정을 없애 테이크오버·재등록을 표현. AP 의 DB 접속은 `dbAvail()` 로 판정 |
+| 시뮬레이터가 덧붙이는 설명은 괄호 친 회색 줄 | 실제 출력과 교육용 안내를 구분 — 실제 명령이 내지 않는 문구를 실제처럼 보이게 하지 않는다 |
+| 근거 없는 출력은 ⬜ 로 기록 | `docs/references/CMD_*.md` 에 근거(KBA/Note 번호)와 미확인 항목을 함께 남겨 v1.0 검수 기준으로 삼는다 |
 
 ---
 

@@ -2,7 +2,7 @@
 #   1) build.py --check : dist/index.html 이 소스와 어긋난 채 커밋되지 않았는가
 #   2) smoke.py         : 다중 파일(루트)·단일 파일(dist) 구조 검사
 #   3) codex-review.mjs : 정적 리뷰 (exit 0=clean / 1=Low·Medium / 2=High → 0 이 아니면 실패)
-#   4) behavior-test.mjs: 가짜 DOM 위에서 실제 명령·퀴즈 82개 동작 검증
+#   4) behavior-test.mjs: 가짜 DOM 위에서 실제 명령·전 퀴즈 완주 등 동작 검증
 name: CI
 
 on:
@@ -36,10 +36,10 @@ jobs:
         run: python .claude/skills/run-sap-bc-terminal/smoke.py 19086 dist
 
       - name: 정적 리뷰 — 다중 파일
-        run: node tools/codex-review.mjs . index.html 82
+        run: node tools/codex-review.mjs . index.html 100
 
       - name: 정적 리뷰 — 단일 파일(dist)
-        run: node tools/codex-review.mjs . dist/index.html 82
+        run: node tools/codex-review.mjs . dist/index.html 100
 
       - name: 동작 테스트
         run: node tools/behavior-test.mjs

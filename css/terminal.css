@@ -1,4 +1,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
+/* 버튼 기본 모양 초기화 — 탭·힌트·퀴즈 컨트롤은 모두 <button> (키보드 포커스 가능). 개별 모양은 아래 클래스가 지정 */
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit;line-height:inherit}
+button:focus-visible,select:focus-visible,#qz-search:focus-visible,.qz-chk input:focus-visible{outline:2px solid #58a6ff;outline-offset:2px;border-radius:3px}
 
 /* ── 페이지 (화이트 톤) ── */
 body{
@@ -70,7 +73,7 @@ body{
 .pl{color:#56d364;font-size:13px;white-space:nowrap;flex-shrink:0}
 #ci{flex:1;background:transparent;border:none;outline:none;color:#e6edf3;font-family:'Menlo','Courier New',monospace;font-size:13px;caret-color:#e6edf3}
 .hb{padding:6px 18px;background:#161b22;font-size:11px;color:#6e7681;border-top:1px solid #21262d;flex-shrink:0;display:flex;gap:12px;flex-wrap:wrap}
-.hb span{cursor:pointer;transition:color .1s}.hb span:hover{color:#c9d1d9}
+.hb button{cursor:pointer;transition:color .1s}.hb button:hover{color:#c9d1d9}
 
 /* ── 반응형 ── */
 /* 태블릿 (≤1024px) */
@@ -90,14 +93,23 @@ body{
   .hb{padding:5px 12px;gap:10px}
   .tt{font-size:10px}
 }
-/* ── GitHub Star 버튼 ── */
-#star-btn{position:fixed;top:18px;right:20px;z-index:500;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 18px;background:#1f2937;color:#fbbf24;text-decoration:none;font-family:system-ui,-apple-system,sans-serif;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.28);transition:background .15s,transform .15s,box-shadow .15s;user-select:none}
-#star-btn:hover{background:#374151;transform:translateY(-2px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+/* ── GitHub Star 버튼 ──
+   기본은 페이지 헤더 줄에 들어가는 작은 알약 모양 — 터미널 우상단의 퀴즈·글씨 크기 버튼을 가리지 않는다.
+   터미널(max 1400px) 바깥에 여백이 생기는 넓은 화면에서만 큰 카드 모양으로 표시한다. */
+#star-btn{position:fixed;top:13px;right:20px;z-index:500;display:flex;flex-direction:row;align-items:center;gap:6px;padding:5px 12px;background:#1f2937;color:#fbbf24;text-decoration:none;font-family:system-ui,-apple-system,sans-serif;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.2);transition:background .15s,transform .15s,box-shadow .15s;user-select:none}
+#star-btn:hover{background:#374151;transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #star-btn:active{transform:translateY(0)}
-.star-ico{font-size:22px;line-height:1}
+#star-btn:focus-visible{outline:2px solid #58a6ff;outline-offset:2px}
+.star-ico{font-size:14px;line-height:1}
 .star-lbl{font-size:12px;font-weight:700;letter-spacing:.3px;color:#fbbf24}
-.star-sub{font-size:9px;color:#9ca3af;font-weight:400;white-space:nowrap}
-@media(max-width:640px){#star-btn{top:12px;right:12px;padding:8px 14px}.star-ico{font-size:18px}.star-lbl{font-size:11px}.star-sub{display:none}}
+.star-sub{display:none;font-size:9px;color:#9ca3af;font-weight:400;white-space:nowrap}
+@media(min-width:1720px){
+  #star-btn{top:18px;flex-direction:column;gap:2px;padding:10px 18px;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.28)}
+  .star-ico{font-size:22px}.star-sub{display:block}
+}
+@media(max-width:1024px){#star-btn{top:8px;right:14px}}
+/* 모바일: 페이지 헤더가 없어 터미널 타이틀바 위에 놓이므로, 타이틀바 오른쪽을 비워 퀴즈 버튼이 가려지지 않게 한다 */
+@media(max-width:640px){#star-btn{top:6px;right:8px;padding:4px 10px}.star-lbl{font-size:11px}.tb{padding-right:84px}}
 /* ── 글씨 크기 조절 ── */
 .fs-ctrl{display:flex;align-items:center;gap:3px;margin-left:auto;flex-shrink:0}
 .fs-btn{cursor:pointer;font-size:11px;font-weight:bold;color:#6e7681;padding:2px 7px;border:1px solid #30363d;border-radius:4px;user-select:none;transition:color .1s,background .1s;font-family:sans-serif}
@@ -115,13 +127,19 @@ body{
 .qz-ohd-sub{font-size:11px;color:#6e7681;margin-left:8px}
 .qz-close{font-size:11px;color:#58a6ff;cursor:pointer;padding:3px 8px;border:1px solid #30363d;border-radius:4px}
 .qz-close:hover{background:#1f2937}
+.qz-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:#0d1117;border-bottom:1px solid #21262d;font-size:11px;color:#8b949e;flex-shrink:0}
+#qz-search{flex:1;min-width:160px;max-width:340px;background:#161b22;border:1px solid #30363d;border-radius:5px;color:#c9d1d9;padding:4px 8px;font:inherit}
+#qz-diff-sel{background:#161b22;border:1px solid #30363d;border-radius:5px;color:#c9d1d9;padding:3px 6px;font:inherit}
+.qz-chk{display:flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
+#qz-count{margin-left:auto;color:#6e7681}
+.qz-empty{font-size:12px;color:#6e7681;padding:24px 0;text-align:center}
 #qz-cats{flex:1;overflow-y:auto;padding:12px 16px}
 #qz-cats::-webkit-scrollbar{width:5px}
 #qz-cats::-webkit-scrollbar-thumb{background:#30363d;border-radius:3px}
 .qz-cat-hd{font-size:11px;color:#e3b341;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.5px}
 .qz-cat-hd:first-child{margin-top:0}
 .qz-items{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
-.qz-item{font-size:11px;padding:5px 10px;border:1px solid #30363d;border-radius:5px;cursor:pointer;color:#c9d1d9;background:#0d1117;transition:all .15s;min-width:160px}
+.qz-item{font-size:11px;padding:5px 10px;border:1px solid #30363d;border-radius:5px;cursor:pointer;color:#c9d1d9;background:#0d1117;transition:all .15s;min-width:160px;text-align:left}
 .qz-item:hover{border-color:#58a6ff;color:#58a6ff;background:#0f1923}
 .qz-item.done{border-color:#238636;color:#56d364}
 .qz-item.done::after{content:' ✓'}
@@ -137,8 +155,8 @@ body{
 .qz-badge.free{background:#2f2a10;color:#e3b341}
 #qz-instr{font-size:12px;color:#c9d1d9;line-height:1.6;margin-bottom:6px;white-space:pre-wrap}
 .qz-ctrl{display:flex;gap:10px;font-size:11px;flex-wrap:wrap}
-.qz-ctrl span{cursor:pointer;color:#6e7681;transition:color .1s;padding:2px 0}
-.qz-ctrl span:hover{color:#c9d1d9}
+.qz-ctrl button{cursor:pointer;color:#6e7681;transition:color .1s;padding:2px 0}
+.qz-ctrl button:hover{color:#c9d1d9}
 .qz-ctrl .qz-hint-btn{color:#e3b341}.qz-ctrl .qz-hint-btn:hover{color:#f5c842}
 .qz-ctrl .qz-abort{color:#f85149}.qz-ctrl .qz-abort:hover{color:#ff6b6b}
 .qz-ctrl .qz-done-btn{color:#56d364;background:#0d2a0d;border:1px solid #56d364;padding:1px 8px;border-radius:4px}.qz-ctrl .qz-done-btn:hover{background:#1a4a1a}

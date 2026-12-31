@@ -56,6 +56,8 @@ curl -o index.html https://raw.githubusercontent.com/NewFeKim/sap-basis-lab/main
 | **Zero dependencies** | Pure Vanilla JS + HTML/CSS | Deploys to any static host |
 | **Two-track structure** | Multi-file main (`index.html`+`css/`+`js/`) + single-file build (`dist/index.html`) | Maintainable source, one-file portability preserved |
 | **HA simulation** | 4 independent server states with shared `sapOn`/`dbOn` flags | Mirrors real SAP dual-stack topology |
+| **Fault injection** | State flags + log overlays (`faults`, `LOG_OVERLAYS`) — every command reads the same state | A crashed work process shows up in `sapcontrol`, `ps`, traces and syslog at once |
+| **HSR takeover** | Role model (`srRole`) drives `hdbnsutil`, SQL ports, `global.ini` and the ABAP DB connection | Practice takeover / re-register end to end |
 | **Quiz engine** | Step validator (`cmd` / `tab` / `server` / `state` types) with localStorage persistence | No backend needed |
 | **Pipe & redirect** | Real `|` filtering + `>` / `>>` / `less` / `more` pager | Teaches actual shell muscle memory |
 
@@ -72,7 +74,7 @@ State
 Data
 ├── FS_AP / FS_DB      — virtual filesystem trees
 ├── FILES_AP / FILES_DB — simulated file contents
-└── QUIZZES[]          — 82 quiz definitions (haOnly:true for HA-only)
+└── QUIZZES[]          — 100 quiz definitions (haOnly:true for 10 HA-only)
 
 QuizEngine
 ├── step types: cmd (regex), tab, server, state
@@ -112,23 +114,33 @@ QuizEngine
 
 ```bash
 # Lifecycle
-startsap / stopsap
-sapcontrol -nr 00 -function GetProcessList
+startsap / stopsap                                   # deprecated wrappers — real output format
+sapcontrol -nr 00 -function GetProcessList           # exit code 3 = all running, 4 = all stopped
 sapcontrol -nr 00 -function GetSystemInstanceList
-sapcontrol -nr 00 -function Start / Stop / StopWait
-sapcontrol -nr 00 -function ABAPGetWPTable
+sapcontrol -nr 00 -function Start / Stop / StartWait / StopWait / StartSystem / StopSystem
+sapcontrol -nr 01 -function Start / Stop / GetProcessList     # ASCS01 (message server + enqueue server)
+sapcontrol -nr 00 -function StartService S4H / RestartService
+sapcontrol -nr 00 -function ABAPGetWPTable / ABAPReadSyslog / GetQueueStatistic
+sapcontrol -nr 00 -function GetAlertTree / GetVersionInfo / GetAccessPointList / GetEnvironment
 sapcontrol -nr 00 -function ParameterValue <param>
-sapcontrol -nr 00 -function GetAlertTree
 
 # Diagnostics
 dpmon / sm50
-R3trans -d
-lgtst /H/s4happ01 /S/sapmsS4H
-disp+work -version / -V
+R3trans -d                                           # writes trans.log in the current directory
+lgtst -H s4happ01 -S sapmsS4H
+sappfpar <param> pf=<profile> / sappfpar check pf=<profile>
+disp+work -version
+cleanipc 00 show / remove
+
+# SAP Host Agent (not in PATH — use the full path)
+/usr/sap/hostctrl/exe/saphostexec -status / -version
+/usr/sap/hostctrl/exe/saphostctrl -function ListInstances / ListDatabases
+saposcol -s
 
 # Transport
 tp showbuffer S4H
 tp addtobuffer <trkorr> S4H
+tp import <trkorr> S4H client=100
 tp importall S4H
 ```
 </details>
@@ -140,11 +152,20 @@ tp importall S4H
 HDB start / stop / info / version
 hdbsql -i 00 -u SYSTEM -p <pw> "SELECT * FROM M_SERVICES"
 hdbsql ... "M_DATABASES / M_DISK_USAGE / M_BACKUP_CATALOG / M_CONNECTIONS"
-hdbsql ... "M_SYSTEM_OVERVIEW / M_VOLUME_SIZES / M_LICENSE"
+hdbsql ... "M_SYSTEM_OVERVIEW / M_VOLUME_SIZES / M_LICENSE / M_SERVICE_REPLICATION"
 hdbcons "replication info"
 hdbbackupdiag --check
-hdbnsutil -sr_state
-hdbnsutil -sr_stateConfiguration
+hdbuserstore list
+
+# System Replication (HA mode)
+hdbnsutil -sr_state / -sr_stateConfiguration
+HDBSettings.sh systemReplicationStatus.py            # echo $?  → 15 = ACTIVE
+HDBSettings.sh landscapeHostConfiguration.py
+hdbnsutil -sr_takeover                               # on the secondary
+hdbnsutil -sr_register --remoteHost=s4hdb02 --remoteInstance=00 \
+          --replicationMode=sync --operationMode=logreplay --name=SITE_1   # on the stopped former primary
+
+cdtrace / cdhdb / cdexe / cdcoc / cdpy               # <sid>adm navigation aliases
 ```
 </details>
 
@@ -153,19 +174,30 @@ hdbnsutil -sr_stateConfiguration
 
 ```bash
 # Filesystem
-ls / cd / cat / vi / less / more / head / tail -f / find / wc / sort / uniq
+ls / cd / cat / vi / less / more / head / tail -f / find / wc / file / du
+cdexe / cdpro / cdglo / cdD                          # <sid>adm navigation aliases
+
+# Text processing & shell
+grep / sort / uniq / cut / sed / awk                 # also as pipe filters
+cmd1 ; cmd2    cmd1 && cmd2    cmd1 || cmd2    echo $?
+<cmd> > /tmp/out.txt    <cmd> | less    <cmd> --help    man <cmd>
 
 # Process & Resource
-ps / df / free / top / vmstat / iostat -x / uptime / dmesg
+ps / df [path] / free / top / vmstat / iostat -x / uptime / dmesg / ipcs
+mount / lsblk / ulimit -a / sysctl <key> / crontab -l / rpm -qa
 
 # Network
-ping / netstat / ss / lsof / nslookup
+ping / telnet / netstat / ss / lsof / nslookup / ip a / ip r
 
 # Permission
 chmod / chown / su / id / groups
 
 # System
-systemctl status / uname / env / date / history / clear
+systemctl status|start|stop|is-active <unit> / systemctl list-units
+journalctl / uname / env / date / history / clear / which / type / alias
+
+# Simulator only
+fault list | fault on <name> | fault off all         # inject faults without a quiz
 ```
 </details>
 
@@ -182,11 +214,16 @@ systemctl status / uname / env / date / history / clear
 
 | Category | Topic | Count |
 |----------|-------|-------|
-| A–F | SAP 기동·정지, WP 진단, 트레이스, 프로파일, 권한 | 31 |
-| G–J | HANA 기동, SQL 조회, 백업, 복제 | 20 |
-| K–P | 전송, 디스크·메모리, 보안감사, 네트워크, 서비스, 종합 | 26 |
-| **Q** | **HA 이중화 전용** (haOnly) | **5** |
-| **Total** | Single mode: **77** / HA mode: **82** | |
+| A–E | SAP 기동·정지, 프로세스, 로그, 프로파일, 네트워크 | 32 |
+| F–I | HANA 관리·백업, 디스크, 메모리 | 20 |
+| J–P | 긴급대응, 보안감사, 서비스, 환경, 종합 시나리오 | 25 |
+| **Q** | **HA 이중화 전용** (haOnly) — 복제 점검, 테이크오버, 재등록 | **10** |
+| **R** | **장애 대응** — WP 크래시, 메시지 서버 단절, DB 접속 불가, HANA 서비스 RED, sapstartsrv 다운 | **8** |
+| **S** | **Host Agent / OS 점검** — NFS, 커널 파라미터, cleanipc, 네트워크 | **5** |
+| **Total** | Single mode: **90** / HA mode: **100** (초급 51 · 중급 28 · 고급 21) | |
+
+퀴즈 목록에서 **검색(제목·ID·명령어) · 난이도 · 미완료만** 필터를 쓸 수 있고, 완료하면 "왜 이렇게 하는가" 해설이 출력됩니다.
+퀴즈 없이 장애 상황만 만들어 보고 싶다면 터미널에서 `fault list` 를 입력하세요.
 
 ### Quiz Step Types
 
@@ -195,7 +232,7 @@ systemctl status / uname / env / date / history / clear
 | `cmd` | 입력 명령어 → 정규식 매칭 |
 | `tab` | AP↔DB 탭 전환 순서 |
 | `server` | 특정 서버(ap1/ap2/db1/db2) 선택 |
-| `state` | sapOn/dbOn 상태 변수 목표값 도달 |
+| `state` | 상태 목표값 도달 — sapOn·dbOn·ascsOn·dbAvail·replActive·`fault.<name>`·`srRole.<db>` |
 
 ---
 
@@ -214,8 +251,8 @@ python3 tools/build.py --check     # verify dist/index.html isn't stale (exit 1 
 
 # verification (no test framework — Python/Node standard library only)
 python3 .claude/skills/run-sap-bc-terminal/smoke.py   # 48 structural checks
-node tools/codex-review.mjs . index.html 82           # static review
-node tools/behavior-test.mjs                          # runs real commands + all 82 quizzes on a fake DOM
+node tools/codex-review.mjs . index.html 100          # static review
+node tools/behavior-test.mjs                          # runs real commands + all 100 quizzes on a fake DOM (60 tests)
 ```
 
 The same four checks run in GitHub Actions on every push/PR (`.github/workflows/ci.yml`).
@@ -280,12 +317,22 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 - ✅ HSR Secondary의 `hdbsql` 접속 → `-10709 Connection refused` (KBA 3562151)
 - ✅ `saposcol` 옵션 의미(-l/-k/-s/-v/-d/-m)와 `-s` 상태 리포트 레이아웃 — SAP Host Agent 소속 (Note 548699 / KBA 1439391 / 2180367)
 - ✅ ENSA2 엔큐 서버 프로세스명 `enq.sap<SID>_<INST>` (Note 2501860 / KBA 3326532), HANA 데몬 `…/trace/hdb.sap<SID>_HDB<NR>` 및 `HDB info` 형식 (KBA 2095794 / 3588963)
-- ⬜ `saposcol` x86_64·7.22의 정확한 버전 문자열, `-l`/`-k`/`-d`/`-m` 실제 출력 — Note에 샘플 없음(추정)
-- ✅ `disp+work` textstatus — 정상 `Running, Message Server connection ok, Dialog Queue time: 0.00 sec`(KBA 3468158), DB 접속 불가 YELLOW `DB connect without progress`(KBA 3415975 / 3435211, 서식은 커널 796+ 기준)
+- ✅ `disp+work` textstatus — 정상 `Running, Message Server connection ok, Dialog Queue time: 0.00 sec`(KBA 3468158), 메시지 서버 단절 `Running but not connected to Message Server`(Note 2083478), DB 접속 불가 `DB connect without progress`(KBA 3415975 / 3435211, 서식은 커널 796+ 기준)
 - ✅ `hdbnsutil -sr_state` 블록 구성·Host Mappings 형식·오프라인 `online: false` (KBA 3193844 / 3110398, help.sap.com, Note 2315257)
+- ✅ `sapcontrol Start/Stop` 은 `OK` 만 반환(비동기), 정지 상태 `GetProcessList` 종료 코드 4 (KBA 3770726 / 1984140)
+- ✅ `startsap` / `stopsap` / `HDB start` / `HDB stop` 콘솔 출력 형식 (KBA 2274077 / 2562274 / 3235561 / 2349144)
+- ✅ `R3trans -d` 출력과 `trans.log` (KBA 2461656 / 2939586), `lgtst` 출력 (Note 2576243), `sappfpar` (KBA 3621283 / 3385361), `tp` 버전·종료 문구 (KBA 3645910)
+- ✅ HANA 2.0 프로세스 구성 — 독립 statisticsserver 없음 (KBA 3156329 / 2477204), `GetSystemInstanceList` 값 형식 (KBA 2261671)
+- ✅ `GetVersionInfo` / `GetAccessPointList` / `GetAlertTree` / `ABAPGetWPTable` 머리말·값 형식 (KBA 3318846 / 2818099 / 3227051 / 2791392)
+- ✅ 장애 트레이스 행: WP 크래시(`DpHdlDeadWp … status=11`, KBA 2809934), 메시지 서버 접속 실패(`MsIAttachEx`, KBA 2310450), DB 접속 실패(`BY2=> sql error -10709`, KBA 3330337)
+- ✅ systemd 유닛 `SAP<SID>_<NR>.service` (Note 3139184), 테이크오버/재등록 동작과 오류 문구 (help.sap.com, KBA 2244930 / 2142892 / 3393378), `systemReplicationStatus.py` 형식·종료 코드 (help.sap.com)
+- ✅ Host Agent: `saphostexec -status`, `saphostctrl ListInstances/ListDatabases` (KBA 2665681 / 1831200, Note 2518569)
+- ⬜ Note에 샘플이 없어 추정으로 둔 것: `saposcol` x86_64·7.22 버전 문자열, `cleanipc` 출력, `tp showbuffer`/`import` 콘솔, `StartService` 단독 출력, `-sr_takeover` 성공 문구, `-sr_stateConfiguration` 전문, `-sr_state`의 Site Mappings 이하 블록
 - ⬜ `dpmon` — 7.40 SP2에서 출력 형식 변경(Note 42074), 변경 후 표 샘플은 Note에 없음. 시뮬레이터는 메뉴 없이 구형식에 가까운 표를 출력
-- ⬜ `hdbnsutil -sr_state`의 Site Mappings 이하 블록, `-sr_stateConfiguration` 출력 — 전체 샘플 근거 미확보
+- ⬜ 교육용으로 구성한 것(실제 문구 아님): HANA indexserver 기동 실패의 원인·트레이스 행, ABAP syslog 문구, `GetAlertTree` 노드 구성, 기본 트레이스의 과거 사건 행
 - ⬜ HANA trace 파일 메시지 포맷 (`alert_*.trc`, `nameserver_*.trc`) — 정밀 검수 여지
+
+근거와 미확인 항목의 상세는 [`docs/references/`](docs/references/) 에 명령별로 정리돼 있습니다.
 
 ---
 
@@ -300,6 +347,7 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 | v0.100 | 2026-06-03 | HA dual-server mode (AP1/AP2/DB1/DB2), 77 quizzes, `server` step type |
 | v0.100 | 2026-06-04 | HA quiz improvements: haHint/haInstruction, 5 HA-only quizzes (82 total) |
 | v0.100 | 2026-12-31 | Quote-aware command parser, real pipe filters (`head`/`tail`/`grep -c`/`wc`), working `>` redirection to `/tmp`, HA state-race fixes, per-server AP2/DB2 output, `sapcontrol -nr` validation, behavior tests + CI |
+| v0.100 | 2026-12-31 | Fault injection (5 faults + `fault` command), HSR takeover / re-register, Host Agent · IPC · OS commands, `;` `&&` `||` chaining + `awk`/`sed`/`cut`, keyboard-accessible UI, quiz search & completion notes, outputs re-verified against SAP Notes/KBAs — 100 quizzes, 60 behavior tests |
 
 > **Versioning note:** v1–v3 were prototype milestones (numbered per release day). Starting 2026-06-03 the project adopted the `APP_VERSION` scheme — `v0.x` marks the pre-1.0 phase; **v1.0 is reserved for the release whose command outputs have been fully audited against official SAP documentation** (see the verification checklist in [Contribution](#contribution)).
 

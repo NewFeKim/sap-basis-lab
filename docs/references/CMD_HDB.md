@@ -124,3 +124,60 @@ hdbsql -i 00 -u SYSTEM -p **** -d SYSTEMDB
 - 관련: Note 3644673 / KBA 3724826 (operation mode `logreplay_readaccess` 여야 Secondary 에서 SQL 조회 가능)
 
 **✅ 반영: DB2 탭 `hdbsql` → -10709 Connection refused, `telnet s4hdb02 30015` refused**
+
+---
+
+## 3차 검수 (2026-12-31) — HDB start/stop, 테이크오버, 복제 상태 스크립트
+
+> aside 로 SAP for Me 에 로그인된 상태에서 Note/KBA 본문 + help.sap.com(SPS 06) 확인.
+
+### HDB start / stop 콘솔 출력
+start (KBA 3235561, 2712577):
+```
+StartService
+Impromptu CCC initialization by 'rscpCInit'.
+  See SAP note 1266393.
+OK
+OK
+Starting instance using: /usr/sap/<SID>/SYS/exe/hdb/sapcontrol -prot NI_HTTP -nr <NR> -function StartWait 2700 2
+<타임스탬프>
+Start
+OK
+<타임스탬프>
+StartWait
+OK            ← 실패 시 FAIL: Timeout / FAIL: process hdbdaemon HDB Daemon not running (KBA 3616754)
+```
+stop (KBA 2349144, 2343668, 3464248): `Stop` / `OK` / `Waiting for stopped instance using: … -function WaitforStopped 600 2` / `WaitforStopped` / `OK` / `hdbdaemon is stopped.`
+- **✅ 반영** — 이전 판의 `hdbdaemon .... started (PID …)` 형식은 근거가 없어 폐기
+- **⬜** 정상 종료의 마지막 `OK`, stop 의 첫 줄(`hdbdaemon will wait maximal 300 seconds …`)과 `Stopping instance using: … Stop 400` 은 Note 에 전문이 없음 (KBA 2343668 은 산문으로만 언급)
+
+### 테이크오버 / 재등록
+| 항목 | 내용 | 근거 |
+|---|---|---|
+| `-sr_takeover` | Secondary 에서 실행, 온라인·오프라인 모두 가능 (오프라인이면 다음 기동 때 수행) | help.sap.com "Perform a Takeover with hdbnsutil" |
+| | 옛 Primary 를 정지시키지 않는다 → Primary 가 둘이 될 수 있다 | KBA 3393378 |
+| | Primary 에서 실행 시: `checking local nameserver ...` / `error: site is already primary site, cannot take over; failed. trace file nameserver_<host>.00000.000.trc may contain more error details.` | KBA 2244930 |
+| `-sr_register` | 등록할 쪽에서 **오프라인**으로 실행 (`--online` 이면 자동 재기동) | help.sap.com Command Line Reference |
+| | 출력: `adding site ...` / `checking for inactive nameserver ...` / `nameserver <host>:3<NR>01 not responding.` / `collecting information ...` | KBA 2142892 |
+| | Primary 에 닿지 못하면: `unable to contact primary site host <ip> (<host>):4<NR>02. … Trying old-style port (port offset +100)...` / `failed. trace file …` | KBA 3499334, 3099639 |
+
+- **✅ 반영**: 역할(`srRole`) 기반 `-sr_state`, `hdbsql` 접속 가부, SQL 포트, `global.ini [system_replication]`, ABAP 의 접속 대상(현재 Primary)
+- **⬜** 테이크오버 성공 시 출력 전문, register 의 `updating local ini files ...` / `done.`, 기동 중 register 했을 때의 오류 문구는 Note 에 없음
+- **⬜** `-sr_stateConfiguration` 의 출력 전문도 Note 에 없음 (SPS11+ 에서 설정 파일을 읽는 명령이라는 설명만: Note 2315257) — `-sr_state` 앞부분 형식을 따름
+
+### systemReplicationStatus.py / landscapeHostConfiguration.py (help.sap.com "Example: Checking the Status on the Primary and Secondary Systems")
+- Primary: 표(`| Database | Host | Port | Service Name | Volume ID | Site ID | Site Name | Secondary Host | … | Replication Status | Replication Status Details |`) →
+  `status system replication site "<id>": ACTIVE` / `overall system replication status: ACTIVE` / `Local System Replication State` / `mode: PRIMARY` / `site id` / `site name`. 종료 코드 15
+- Secondary: `this system is either not running or not the primary system replication site` + `mode` / `site id` / `site name` / `active primary site` / `primary masters`. 종료 코드 12
+- 종료 코드: 10 복제 없음, 11 ERROR, 12 UNKNOWN, 13 INITIALIZING, 14 SYNCING, 15 ACTIVE (help.sap.com "Checking the Status with systemReplicationStatus.py")
+- landscapeHostConfiguration.py: 3줄 머리말 표 + `overall host status: ok`, 종료 코드 4
+- **✅ 반영** (`HDBSettings.sh <스크립트>` / `cdpy` 후 `python <스크립트>`, `echo $?`)
+- **⬜** Secondary 가 없을 때("no secondary sites attached")의 문구는 시뮬레이터 구성
+
+### M_SERVICE_REPLICATION
+컬럼: HOST, PORT, VOLUME_ID, SITE_ID, SITE_NAME, SECONDARY_HOST, SECONDARY_PORT, SECONDARY_SITE_ID, SECONDARY_SITE_NAME, SECONDARY_ACTIVE_STATUS, REPLICATION_MODE, REPLICATION_STATUS, REPLICATION_STATUS_DETAILS … (help.sap.com SQL Reference)
+값 예: ACTIVE / ERROR / SYNCING / INITIALIZING / UNKNOWN, SECONDARY_ACTIVE_STATUS `YES` / `CONNECTION TIMEOUT` (KBA 3727151, 3260660)
+
+### HANA 인스턴스 프로파일 (KBA 3588963)
+`_HDB = $(DIR_HOME)/hdb.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)` / `Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/hdbdaemon$(FT_EXE) $(_HDB)` / `Start_Program_01 = local $(_HDB) -d -nw -f $(SAP_RETRIEVAL_PATH)/daemon.ini pf=$(_PF)`
+- **✅ 반영**: `/usr/sap/S4H/SYS/profile/S4H_HDB00_<host>` 내용, 트레이스 실제 위치 `/usr/sap/S4H/HDB00/<host>/trace` (`cdtrace`)
