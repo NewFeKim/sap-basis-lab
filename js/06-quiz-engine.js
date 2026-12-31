@@ -14,7 +14,7 @@ const QuizStorage={
   markDone(id){const d=this._load();d[id]=(d[id]||{});d[id].done=true;d[id].ts=Date.now();this._save();},
   isDone(id){return!!(this._load()[id]||{}).done;},
   getAll(){return this._load();},
-  reset(){this._data={};localStorage.removeItem(this.KEY);},
+  reset(){this._data={};try{localStorage.removeItem(this.KEY);}catch(e){/* storage 차단 환경 */}},
   stats(){
     const d=this._load();
     const total=QUIZZES.length;
@@ -36,31 +36,37 @@ const QuizEngine={
   start(quizId, mode='step'){
     const q=QUIZZES.find(x=>x.id===quizId);
     if(!q)return;
+    // 진행 중이던 퀴즈가 있으면 조용히 종료 (onTab/onState 가 이전 퀴즈에 반응하지 않도록)
+    this.active=false;
     this.quiz=q;
     this.mode=mode;
     this.stepIdx=0;
     this.hintShown=false;
-    this.active=true;
 
-    // initialState 적용 (서버별 플래그에도 동기화)
+    // 1) 서버 전환을 먼저 한다 — 전환이 서버별 플래그로 화면 상태를 복원하므로
+    //    initialState 는 반드시 전환 "후"에 적용해야 유실되지 않는다.
+    //    일반 퀴즈는 AP1/DB1(Primary) 기준으로 작성돼 있어, 이중화 모드에서도 그쪽으로 맞춘다.
+    if(!q.haOnly){
+      if(q.tab==='ap'&&activeServer!=='ap1')switchServer('ap1');
+      else if(q.tab==='db'&&activeServer!=='db1')switchServer('db1');
+      else if(activeServer==='ap2')switchServer('ap1');
+      else if(activeServer==='db2')switchServer('db1');
+    }
+
+    // 2) initialState → 서버별 플래그에 기록 후 화면용 sapOn/dbOn 동기화
+    diskFullSim=false;memLowSim=false; // 이전 퀴즈의 장애 시뮬이 남지 않도록 초기화
     if(q.initialState){
       if(q.initialState.sapOn!==undefined){
-        sapOn=q.initialState.sapOn;
-        if(activeServer==='ap1')ap1On=sapOn;
-        else if(activeServer==='ap2')ap2On=sapOn;
-        // db 서버에서 시작하는 경우 ap 플래그는 건드리지 않음
+        if(activeServer==='ap2')ap2On=q.initialState.sapOn; else ap1On=q.initialState.sapOn;
       }
       if(q.initialState.dbOn!==undefined){
-        dbOn=q.initialState.dbOn;
-        db1On=dbOn; // 퀴즈는 단일 모드 기준 → DB1에 반영
+        if(activeServer==='db2')db2On=q.initialState.dbOn; else db1On=q.initialState.dbOn;
       }
+      _syncActiveFlags();
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;
     }
-
-    // 퀴즈가 특정 탭을 요구하면 전환
-    if(q.tab==='ap'&&activeTab!=='ap')switchTab('ap');
-    if(q.tab==='db'&&activeTab!=='db')switchTab('db');
+    this.active=true;
 
     document.getElementById('qz-done-banner').className='';
     QuizUI.renderActive();

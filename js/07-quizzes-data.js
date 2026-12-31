@@ -1,5 +1,5 @@
 /* ───────────────────────────────────────────
-   QUIZZES — 77개 시나리오 데이터
+   QUIZZES — 82개 시나리오 데이터 (단일 77 + HA 전용 5)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -95,10 +95,10 @@ const QUIZZES=[
     description:'ps aux | grep으로 SAP 관련 OS 프로세스를 확인합니다.',
     initialState:{sapOn:true,dbOn:true},
     steps:[
-      {instruction:'ps aux | grep disp 로 Dispatcher 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+disp/i},hint:'ps aux | grep disp',feedback:'Dispatcher 프로세스가 확인되었습니다.'},
-      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+aux\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep dw 로 Dispatcher/Work Process를 확인하세요. (disp+work 는 OS에서 dw.sapS4H_D00 이라는 이름으로 보입니다)',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+dw/i},hint:'ps aux | grep dw',feedback:'dw.sapS4H_D00 (disp+work) 프로세스가 확인되었습니다.'},
+      {instruction:'ps aux | grep icman 으로 ICM 프로세스를 확인하세요.',expect:{type:'cmd',pattern:/ps\s+(aux|-ef)\s*\|\s*grep\s+icman/i},hint:'ps aux | grep icman',feedback:'ICM 프로세스가 확인되었습니다.'},
     ],
-    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep disp'},
+    freeform:{description:'ps 명령어로 SAP 프로세스 (disp+work, icman, gwrd)가 실행 중인지 OS 레벨에서 확인하세요.',goalState:{},hint:'ps aux | grep dw   (disp+work 의 OS 프로세스명은 dw.sapS4H_D00)'},
   },
   {
     id:'Q010',title:'Queue 통계 조회',category:'B. 프로세스 모니터링',difficulty:'중급',tab:'ap',
@@ -166,8 +166,8 @@ const QUIZZES=[
     freeform:{description:'/usr/sap/S4H/HDB00/trace/ 아래 nameserver 트레이스 파일을 열어 내용을 확인하세요.',goalState:{},hint:'ls /usr/sap/S4H/HDB00/trace 후 해당 파일을 cat 또는 vi로 열기'},
   },
   {
-    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'ap',
-    description:'find 명령어로 SAP 디렉토리에서 .trc 파일을 검색합니다.',
+    id:'Q017',title:'find로 .trc 파일 검색',category:'C. 파일/로그 분석',difficulty:'초급',tab:'db',
+    description:'find 명령어로 HANA 트레이스(.trc) 파일을 검색합니다. (.trc 는 DB 서버의 HANA 트레이스 디렉터리에 있습니다)',
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'find로 /usr/sap 아래 .trc 파일을 검색하세요.',expect:{type:'cmd',pattern:/^find\s+.*\.trc/i},hint:'find /usr/sap -name "*.trc"',feedback:'trc 파일 목록이 검색되었습니다.'},
@@ -499,7 +499,7 @@ const QUIZZES=[
     initialState:{sapOn:true,dbOn:true},
     steps:[
       {instruction:'saposcol -s 로 OS Collector 상태를 확인하세요.',expect:{type:'cmd',pattern:/^saposcol\s+-s$/i},hint:'saposcol -s',feedback:'OS Collector 상태가 표시되었습니다.'},
-      {instruction:'saposcol -d 로 OS 자원 상세 정보를 확인하세요.',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
+      {instruction:'saposcol -d (dialog 모드)로 OS 자원 정보를 확인하세요. (실제 환경에서는 대화형 프롬프트가 열립니다 — help 로 명령 목록, exit 로 종료)',expect:{type:'cmd',pattern:/^saposcol\s+-d$/i},hint:'saposcol -d',feedback:'OS 자원 상세 정보가 표시되었습니다.'},
     ],
     freeform:{description:'saposcol 명령어로 CPU, 메모리, 디스크 사용 현황을 OS Collector에서 확인하세요.',goalState:{},hint:'saposcol -s → saposcol -d'},
   },
@@ -809,7 +809,7 @@ const QUIZZES=[
       {instruction:'② hdbnsutil -sr_state 로 Secondary 상태를 확인하세요.',expect:{type:'cmd',pattern:/hdbnsutil\s+(-{1,2})sr_state/i},hint:'hdbnsutil -sr_state',feedback:'Secondary mode: sync 상태가 출력되었습니다.'},
       {instruction:'③ HDB info 로 Secondary의 프로세스 상태를 확인하세요.',expect:{type:'cmd',pattern:/^HDB\s+info$/i},hint:'HDB info',feedback:'Secondary HANA 프로세스 목록이 출력되었습니다.'},
     ],
-    freeform:{description:'DB2(Secondary) 서버에서 복제 동기화 상태를 점검하세요.\nmode: sync, operation mode: secondary 가 출력되는지 확인합니다.',goalState:{},hint:'DB2 탭 → hdbnsutil -sr_state → HDB info'},
+    freeform:{description:'DB2(Secondary) 서버에서 복제 동기화 상태를 점검하세요.\nmode: sync, operation mode: logreplay 가 출력되는지 확인합니다.',goalState:{},hint:'DB2 탭 → hdbnsutil -sr_state → HDB info'},
   },
   {
     id:'HA003',title:'DB Failover 시뮬레이션',category:'Q. HA 이중화',difficulty:'고급',tab:'db',haOnly:true,

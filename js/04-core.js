@@ -3,13 +3,20 @@
 ─────────────────────────────────────────── */
 let FS=FS_AP, FILES=FILES_AP;
 
+// 사용자 홈 디렉터리 (SLES: root는 /root)
+function homeOf(u){return u==='root'?'/root':'/home/'+u;}
+
 /* ───────────────────────────────────────────
    유틸 함수
 ─────────────────────────────────────────── */
 function gp(){return user==='root'?`root@${HOST}:${cwd}#`:`${user}@${HOST}:${cwd}>`;}
 function up(){document.getElementById('pl').textContent=gp();}
 
+// 출력 캡처 — 파이프/리다이렉션 처리 중에는 화면 대신 배열에 모은다 (rc() 가 설정/해제)
+let _capture=null;
+
 function ap(text,cls=''){
+  if(_capture){_capture.push({text:String(text),cls});return;}
   const o=document.getElementById('output');
   const d=document.createElement('div');
   d.className='ln'+(cls?' '+cls:'');
@@ -22,6 +29,9 @@ function apc(cmd){ap(gp()+' '+cmd,'mu');}
 
 function rp(p){
   if(!p)return cwd;
+  // ~ / ~/path → 현재 사용자 홈
+  if(p==='~')p=homeOf(user);
+  else if(p.startsWith('~/'))p=homeOf(user)+p.slice(1);
   if(p.startsWith('/'))return p.replace(/\/+$/,'')||'/';
   const pts=cwd.split('/').filter(Boolean);
   p.split('/').forEach(s=>{
@@ -41,33 +51,60 @@ function isFile(path){
    탭/서버 전환
 ─────────────────────────────────────────── */
 
-// 현재 서버 상태 저장
+// 현재 서버의 cwd/user 저장 (기동 상태는 setSapState/setDbState가 서버별 플래그에 직접 기록)
 function _saveServer(){
-  if(activeServer==='ap1'){apCwd=cwd;apUser=user;ap1On=sapOn;}
-  else if(activeServer==='ap2'){ap2Cwd=cwd;ap2User=user;ap2On=sapOn;}
-  else if(activeServer==='db1'){dbCwd=cwd;dbUser=user;db1On=dbOn;}
-  else if(activeServer==='db2'){db2Cwd=cwd;db2User=user;db2On=dbOn;}
+  if(activeServer==='ap1'){apCwd=cwd;apUser=user;}
+  else if(activeServer==='ap2'){ap2Cwd=cwd;ap2User=user;}
+  else if(activeServer==='db1'){dbCwd=cwd;dbUser=user;}
+  else if(activeServer==='db2'){db2Cwd=cwd;db2User=user;}
 }
+
+// 서버별 플래그(ap1On…db2On) → 현재 화면용 sapOn/dbOn 동기화
+//  - AP 탭의 dbOn 은 Primary(DB1) 연결성, DB 탭의 sapOn 은 AP1 기준
+function _syncActiveFlags(){
+  sapOn=activeServer==='ap2'?ap2On:ap1On;
+  dbOn=activeServer==='db2'?db2On:db1On;
+}
+
+// 기동 상태 변경 — 반드시 이 함수로만 변경한다.
+// 비동기(setTimeout) 완료 시점에 다른 서버로 전환돼 있어도 명령을 실행한 서버에 반영된다.
+function setSapState(server,on){
+  if(server==='ap2')ap2On=on; else ap1On=on;
+  _syncActiveFlags();
+  if(typeof QuizEngine!=='undefined')QuizEngine.onState();
+}
+function setDbState(server,on){
+  if(server==='db2')db2On=on; else db1On=on;
+  _syncActiveFlags();
+  if(typeof QuizEngine!=='undefined')QuizEngine.onState();
+}
+
+// 명령을 실행한 서버가 아직 화면에 있을 때만 출력 (전환 후 남은 타이머 출력이 다른 서버 화면에 섞이지 않게)
+function apS(server,text,cls=''){if(activeServer===server)ap(text,cls);}
 
 // 서버 전환 (단일/이중화 공통)
 function switchServer(server){
-  if(activeServer===server)return;
+  if(activeServer===server){
+    // 이미 그 서버에 있어도 퀴즈에는 알린다 — "AP1 로 전환하세요" 단계를 AP1 에서 시작하면
+    // 탭을 눌러도 아무 일도 일어나지 않아 진행이 막히던 문제 방지 (화면은 초기화하지 않음)
+    if(typeof QuizEngine!=='undefined'){QuizEngine.onTab(activeTab);QuizEngine.onServer(activeServer);}
+    return;
+  }
   _saveServer();
   activeServer=server;
   activeTab=server.startsWith('ap')?'ap':'db';
 
   // 상태 복원
   if(server==='ap1'){
-    cwd=apCwd;user=apUser;sapOn=ap1On;HOST=AP_HOST;FS=FS_AP;FILES=FILES_AP;
-    dbOn=db1On; // AP에서 DB 연결성은 Primary(DB1) 기준
+    cwd=apCwd;user=apUser;HOST=AP_HOST;FS=FS_AP;FILES=FILES_AP;
   }else if(server==='ap2'){
-    cwd=ap2Cwd;user=ap2User;sapOn=ap2On;HOST=AP2_HOST;FS=FS_AP;FILES=FILES_AP;
-    dbOn=db1On; // AP2도 Primary(DB1)에 접속
+    cwd=ap2Cwd;user=ap2User;HOST=AP2_HOST;FS=FS_AP2;FILES=FILES_AP2;
   }else if(server==='db1'){
-    cwd=dbCwd;user=dbUser;dbOn=db1On;HOST=DB_HOST;FS=FS_DB;FILES=FILES_DB;
+    cwd=dbCwd;user=dbUser;HOST=DB_HOST;FS=FS_DB;FILES=FILES_DB;
   }else if(server==='db2'){
-    cwd=db2Cwd;user=db2User;dbOn=db2On;HOST=DB2_HOST;FS=FS_DB;FILES=FILES_DB;
+    cwd=db2Cwd;user=db2User;HOST=DB2_HOST;FS=FS_DB2;FILES=FILES_DB2;
   }
+  _syncActiveFlags();
 
   _updateTabUI(server);
   document.getElementById('output').innerHTML='';
@@ -87,7 +124,7 @@ function switchTab(tab){
 // 모드 토글: 단일 ↔ 이중화
 function setHaMode(enable){
   haMode=enable;
-  localStorage.setItem('haMode', enable?'1':'0');
+  lsSet('haMode', enable?'1':'0');
   const single=['tab-ap','tab-db'];
   const ha=['tab-ap1','tab-ap2','tab-db1','tab-db2'];
   single.forEach(id=>document.getElementById(id).style.display=enable?'none':'');
@@ -95,6 +132,7 @@ function setHaMode(enable){
   document.getElementById('mode-single').classList.toggle('on',!enable);
   document.getElementById('mode-ha').classList.toggle('on',enable);
   // 항상 ap1로 리셋 + UI 강제 갱신 (같은 서버여도 모드 변경 반영)
+  _saveServer();   // 모드 전환 전 현재 서버의 cwd/user 보존
   activeServer=''; // force switchServer to not skip
   switchServer('ap1');
 }
@@ -200,6 +238,10 @@ const FILE_META={
   '/hana/shared/S4H/HDB00/trace/nameserver_s4hdb01.30001.000.trc':{size_mb:24,mtime_days:5},
   '/usr/sap/S4H/HDB00/trace/backup.log':{size_mb:2,mtime_days:1},
 };
+// AP2(D01/s4happ02)·DB2(s4hdb02) 파생 경로에도 동일 메타 적용
+Object.keys(FILE_META).forEach(k=>{
+  [_toAp2(k),_toDb2(k)].forEach(k2=>{if(k2!==k&&!FILE_META[k2])FILE_META[k2]=FILE_META[k];});
+});
 
 /* ───────────────────────────────────────────
    명령어별 처리 함수
@@ -217,6 +259,7 @@ function doGrep(pattern,filePath,opts){
   try{re=new RegExp(pattern,ci?'i':'');}
   catch(e){ap(`grep: invalid regex '${pattern}': ${e.message}`,'er');return;}
   const matched=content.split('\n').filter(l=>invert?!re.test(l):re.test(l));
+  if(opts.includes('c')){ap(String(matched.length));return;} // -c: 일치 행 수만 출력
   if(!matched.length){ap('(일치하는 행 없음)','mu');return;}
   matched.forEach((l,i)=>{
     const isErr=/(ERROR|FAIL)/i.test(l),isWarn=/WARN/i.test(l);
@@ -362,4 +405,67 @@ const getApEnv=()=>{
     'SHELL=/bin/bash','LANG=en_US.UTF-8',
   ];
 };
+
+// 현재 서버·사용자의 전체 환경변수 (env / echo $VAR 공용)
+function getEnvList(){
+  const common=[`USER=${user}`,`HOME=${homeOf(user)}`,`HOSTNAME=${HOST}`];
+  if(activeTab==='db')return[
+    'SAPSYSTEMNAME=S4H','SAPSYSTEM=00',`SAPGLOBALHOST=${HOST}`,
+    'HDB_NR=00','HANA_SID=S4H',
+    'DIR_INSTANCE=/usr/sap/S4H/HDB00',
+    'DIR_EXECUTABLE=/usr/sap/S4H/HDB00/exe',
+    'SECUDIR=/usr/sap/S4H/HDB00/exe/sec',
+    'PATH=/usr/sap/S4H/HDB00/exe:/hana/shared/S4H/hdbclient:/usr/local/bin:/usr/bin:/bin',
+    'SHELL=/bin/bash','LANG=en_US.UTF-8',
+    'LD_LIBRARY_PATH=/usr/sap/S4H/HDB00/exe',
+    'HDBSQL_PATH=/hana/shared/S4H/hdbclient',
+    ...common,
+  ];
+  return[...getApEnv(),...common];
+}
+
+// AP 인스턴스 정보 (AP1=D00/NR 00, AP2=D01/NR 01)
+function apInst(server=activeServer){
+  return server==='ap2'
+    ?{name:'D01',nr:'01',host:AP2_HOST,profile:'S4H_D01_s4happ02'}
+    :{name:'D00',nr:'00',host:AP_HOST,profile:'S4H_D00_s4happ01'};
+}
+
+// AP2/DB2 화면일 때 AP1/DB1 기준 문자열(D00·s4happ01·s4hdb01)을 해당 서버 값으로 치환
+function srvFix(s){return activeServer==='ap2'?_toAp2(s):activeServer==='db2'?_toDb2(s):s;}
+
+// 호스트명(FQDN 포함) → 서버 키
+const HOST_INFO={
+  s4happ01:{server:'ap1',ip:'10.10.1.51'},
+  s4hdb01: {server:'db1',ip:'10.10.1.52'},
+  s4happ02:{server:'ap2',ip:'10.10.1.53'},
+  s4hdb02: {server:'db2',ip:'10.10.1.54'},
+};
+function hostInfo(host){
+  const short=host.replace(/\.corp\.com$/,'');
+  const h=HOST_INFO[short];
+  return h?{...h,short,fqdn:short+'.corp.com'}:null;
+}
+
+// 서버에서 LISTEN 중인 TCP 포트 (netstat/ss/lsof/telnet 공용 — 서버별 기동 상태 연동)
+//  - sshd, sapstartsrv(5<NR>13)는 인스턴스 정지 중에도 LISTEN
+//  - DB2(Secondary, logreplay)는 SQL 포트(3<NR>13/15)를 열지 않음
+function getListeners(server=activeServer){
+  const r=[{port:22,pid:512,prog:'sshd',user:'root'}];
+  const a=(port,pid,prog)=>r.push({port,pid,prog,user:'s4hadm'});
+  if(server==='db1'||server==='db2'){
+    a(50013,34760,'sapstartsrv');
+    if(server==='db1'?db1On:db2On){
+      a(30001,34766,'hdbnameserver');a(30003,34890,'hdbindexserver');a(30010,34767,'hdbpreprocessor');
+      if(server==='db1'){a(30013,34766,'hdbnameserver');a(30015,34890,'hdbindexserver');a(30017,34891,'hdbstatisticsserver');a(30040,34892,'hdbwebdispatcher');}
+    }
+  }else if(server==='ap2'){
+    a(50113,28470,'sapstartsrv');
+    if(ap2On){a(3201,28472,'dw.sapS4H_D01');a(3301,28483,'gwrd');a(8000,28490,'icman');a(44300,28490,'icman');}
+  }else{
+    a(50013,28470,'sapstartsrv');a(50113,28460,'sapstartsrv');
+    if(ap1On){a(3200,28472,'dw.sapS4H_D00');a(3300,28483,'gwrd');a(3600,28465,'ms.sapS4H_ASCS01');a(8000,28490,'icman');a(8100,28465,'ms.sapS4H_ASCS01');a(44300,28490,'icman');}
+  }
+  return r;
+}
 

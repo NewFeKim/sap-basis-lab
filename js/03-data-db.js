@@ -2,7 +2,7 @@
    DB 서버 가상 파일시스템
 ─────────────────────────────────────────── */
 const FS_DB={
-  '/':['usr','hana','home','etc','var','tmp','proc','dev'],
+  '/':['usr','hana','home','root','etc','var','tmp','proc','dev'],
   '/usr':['sap','bin','local','lib'],
   '/usr/sap':[SID,'hostctrl'],
   '/usr/sap/S4H':['HDB00','SYS'],
@@ -34,13 +34,18 @@ const FS_DB={
   '/hana/backup/data':['COMPLETE_DATA_BACKUP_databackup_0_1','COMPLETE_DATA_BACKUP_databackup_1_1'],
   '/hana/backup/log':['log_backup_0_0_0_0.1746576000'],
   '/hana/backup/catalog':['log_backup_catalog_0_0.1746576000'],
-  '/home':['s4hdb01adm','root'],
-  '/home/s4hdb01adm':['.bash_profile','.sapenv_s4hdb01.sh','hdb_backup_check.sh'],
-  '/home/root':['.bash_profile','.bashrc'],
+  '/home':['s4hadm'],
+  '/home/s4hadm':['.bash_profile','.sapenv_s4hdb01.sh','hdb_backup_check.sh'],
+  '/root':['.bash_profile','.bashrc'],
   '/etc':['hosts','hostname','fstab','sysconfig','passwd','resolv.conf'],
   '/var':['log'],
   '/var/log':['messages','secure'],
-  '/tmp':['hsperfdata_s4hdb01adm'],
+  '/tmp':['hsperfdata_s4hadm'],
+  // 내용은 비어 있지만 "디렉터리"인 경로 — 등록하지 않으면 ls -l / cd 에서 파일로 취급된다
+  '/proc':[], '/dev':[], '/usr/bin':[], '/usr/local':[], '/usr/lib':[],
+  '/usr/sap/hostctrl':[], '/usr/sap/S4H/HDB00/backup/data':[], '/usr/sap/S4H/HDB00/backup/log':[],
+  '/usr/sap/S4H/SYS/global':[], '/hana/shared/S4H/HDB00/exe':[], '/hana/shared/S4H/HDB00/work':[],
+  '/etc/sysconfig':[], '/tmp/hsperfdata_s4hadm':[],
 };
 
 /* ───────────────────────────────────────────
@@ -93,6 +98,8 @@ const FILES_DB={
   '/hana/shared/S4H/global/hdb/custom/config/global.ini':`[system_replication]
 mode        = primary
 actual_mode = primary
+site_id     = 1
+site_name   = SITE_1
 
 [persistence]
 basepath_datavolumes = /hana/data/S4H
@@ -111,7 +118,7 @@ listeninterface = .global
 mode               = multidb
 database_isolation = low`,
 
-  '/home/s4hdb01adm/.bash_profile':`# SAP HANA environment for s4hdb01adm
+  '/home/s4hadm/.bash_profile':`# SAP HANA environment for s4hadm
 SAPSYSTEMNAME=S4H;              export SAPSYSTEMNAME
 SAPSYSTEM=00;                   export SAPSYSTEM
 HDB_NR=00;                      export HDB_NR
@@ -121,7 +128,7 @@ SECUDIR=/usr/sap/S4H/HDB00/exe/sec; export SECUDIR
 alias HDB='$DIR_INSTANCE/HDB'
 umask 022`,
 
-  '/home/s4hdb01adm/hdb_backup_check.sh':`#!/bin/bash
+  '/home/s4hadm/hdb_backup_check.sh':`#!/bin/bash
 # HANA backup status check script
 echo "=== Last Data Backup ==="
 hdbsql -i 00 -u SYSTEM -p &lt;password&gt; "SELECT TOP 1 * FROM M_BACKUP_CATALOG WHERE ENTRY_TYPE_NAME='complete data backup' ORDER BY SYS_START_TIME DESC"
@@ -132,7 +139,14 @@ hdbsql -i 00 -u SYSTEM -p &lt;password&gt; "SELECT TOP 1 * FROM M_BACKUP_CATALOG
   '/etc/hosts':`127.0.0.1   localhost
 10.10.1.51  s4happ01 s4happ01.corp.com
 10.10.1.52  s4hdb01  s4hdb01.corp.com
-10.10.1.53  s4happ02 s4happ02.corp.com`,
+10.10.1.53  s4happ02 s4happ02.corp.com
+10.10.1.54  s4hdb02  s4hdb02.corp.com`,
+
+  '/etc/hostname':`s4hdb01`,
+
+  '/etc/passwd':`root:x:0:0:root:/root:/bin/bash
+sapadm:x:1003:1000:SAP System Administrator:/home/sapadm:/bin/false
+s4hadm:x:1001:1000:SAP HANA Database System Administrator:/home/s4hadm:/bin/bash`,
 
   '/etc/fstab':`/dev/sda1  /              ext4  defaults          1 1
 /dev/sdb1  /hana/shared   xfs   defaults,noatime  0 0
@@ -152,3 +166,19 @@ May  8 09:14:05 s4hdb01 hdbdaemon: indexserver started (PID 34890)
 May  8 09:14:11 s4hdb01 hdbdaemon: all services started, system RUNNING`,
 };
 
+/* ───────────────────────────────────────────
+   DB2 서버(s4hdb02, HSR Secondary) 파일시스템
+   DB1 데이터에서 호스트명만 치환해 파생한다. (/etc/* 공용 파일은 내용 동일)
+   global.ini [system_replication] 은 Secondary(SYNC / logreplay) 값으로 교체.
+─────────────────────────────────────────── */
+function _toDb2(s){return s.replace(/s4hdb01/g,'s4hdb02');}
+const _DB2_SHARED_FILE=/^\/etc\/(hosts|fstab|resolv\.conf)$/;
+const FS_DB2={}, FILES_DB2={};
+Object.entries(FS_DB).forEach(([dir,list])=>{FS_DB2[_toDb2(dir)]=list.map(_toDb2);});
+Object.entries(FILES_DB).forEach(([path,body])=>{
+  FILES_DB2[_toDb2(path)]=_DB2_SHARED_FILE.test(path)?body:_toDb2(body);
+});
+FILES_DB2['/hana/shared/S4H/global/hdb/custom/config/global.ini']=
+  FILES_DB2['/hana/shared/S4H/global/hdb/custom/config/global.ini'].replace(
+    /mode        = primary\nactual_mode = primary\nsite_id     = 1\nsite_name   = SITE_1/,
+    'mode           = sync\nactual_mode    = sync\nsite_id        = 2\nsite_name      = SITE_2\noperation_mode = logreplay');

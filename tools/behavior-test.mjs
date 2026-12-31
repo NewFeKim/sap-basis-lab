@@ -1,0 +1,499 @@
+#!/usr/bin/env node
+/**
+ * 동작(behavior) 테스트 — 브라우저 없이 js/01~08 을 가짜 DOM 위에서 실행해 실제 명령 동작을 검증한다.
+ *
+ * smoke.py / codex-review 는 "문자열이 소스에 있는가"만 보므로, 명령을 실제로 실행했을 때의
+ * 결과(따옴표 처리, 파이프, HA 상태 전이, 퀴즈 진행)는 이 스크립트가 담당한다.
+ *
+ * 사용법:
+ *   node tools/behavior-test.mjs            # 저장소 루트 기준
+ *   node tools/behavior-test.mjs <root>     # 다른 루트 지정
+ *   node tools/behavior-test.mjs -v         # 통과 항목도 출력
+ * 종료 코드: 0=전부 통과, 1=실패 있음, 2=사용법/환경 오류
+ *
+ * 외부 의존성 없음 (Node 표준 모듈만 사용).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const argv = process.argv.slice(2);
+const verbose = argv.includes('-v') || argv.includes('--verbose');
+const positional = argv.filter((a) => !a.startsWith('-'));
+if (argv.some((a) => a.startsWith('-') && !['-v', '--verbose'].includes(a))) {
+  console.error('usage: node tools/behavior-test.mjs [root] [-v]');
+  process.exit(2);
+}
+const root = path.resolve(positional[0] || path.join(import.meta.dirname, '..'));
+const jsDir = path.join(root, 'js');
+if (!fs.existsSync(jsDir)) {
+  console.error(`ERROR: js 디렉터리를 찾을 수 없습니다: ${jsDir}`);
+  process.exit(2);
+}
+const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort();
+const bundle = jsFiles.map((f) => fs.readFileSync(path.join(jsDir, f), 'utf8')).join('\n');
+
+/* ── 가짜 DOM + 수동 타이머가 달린 시뮬레이터 인스턴스 ── */
+function createSim() {
+  const mkEl = (id) => ({
+    id, children: [], style: {}, className: '', textContent: '', _html: '', value: '',
+    classList: { toggle() {}, add() {}, remove() {} },
+    appendChild(c) { this.children.push(c); },
+    addEventListener() {},
+    set innerHTML(v) { this._html = v; if (v === '') this.children = []; },
+    get innerHTML() { return this._html; },
+    scrollTop: 0, scrollHeight: 0,
+  });
+  const els = {};
+  const document = {
+    getElementById: (id) => els[id] || (els[id] = mkEl(id)),
+    createElement: () => mkEl(''),
+    addEventListener() {},
+    title: '',
+  };
+  const store = {};
+  const localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
+  };
+  let timers = [];
+  const ctx = {
+    document, localStorage, console, Date, Math,
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(
+    `${bundle}\n;globalThis.__sim={rc,CMDS,QUIZZES,QuizEngine,QuizStorage,switchServer,setHaMode,` +
+    `FS_AP,FS_DB,FS_AP2,FS_DB2,FILES_AP,FILES_DB,FILES_AP2,FILES_DB2,FILE_META,tokenize,` +
+    `get:(n)=>eval(n)};`,
+    ctx, { filename: 'bundle.js' },
+  );
+  const api = ctx.__sim;
+  const out = document.getElementById('output');
+  return {
+    api, out, store,
+    /** 대기 중인 타이머(중첩 포함)를 모두 실행 */
+    flush() { let n = 0; while (timers.length && n++ < 1000) timers.shift()(); },
+    /** 명령 실행 후 새로 출력된 행(프롬프트 에코 제외) 반환 */
+    run(cmd) {
+      const before = out.children.length;
+      api.rc(cmd);
+      return out.children.slice(before + 1).map((e) => e.textContent);
+    },
+    state() {
+      const o = {};
+      for (const k of ['activeServer', 'sapOn', 'dbOn', 'ap1On', 'ap2On', 'db1On', 'db2On', 'user', 'cwd']) o[k] = api.get(k);
+      return o;
+    },
+  };
+}
+
+/* ── 미니 테스트 러너 ── */
+let passed = 0;
+const failures = [];
+function test(name, fn) {
+  try {
+    fn();
+    passed++;
+    if (verbose) console.log(`  PASS  ${name}`);
+  } catch (e) {
+    failures.push({ name, msg: e.message });
+    console.log(`  FAIL  ${name}\n        ${e.message.split('\n').join('\n        ')}`);
+  }
+}
+function ok(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
+function eq(actual, expected, msg) {
+  if (actual !== expected) throw new Error(`${msg || 'not equal'}\n  expected: ${JSON.stringify(expected)}\n  actual:   ${JSON.stringify(actual)}`);
+}
+const has = (lines, re) => lines.some((l) => re.test(l));
+
+console.log(`behavior-test: ${root}`);
+
+/* ═══ 1. 명령행 파싱 ═══ */
+console.log('\n[1] 명령행 파싱 (따옴표 / 파이프 / 리다이렉션)');
+test('tokenize: 따옴표 묶음·제거', () => {
+  const s = createSim();
+  eq(JSON.stringify(s.api.tokenize(`find . -name "*.log"`)), '["find",".","-name","*.log"]');
+  eq(JSON.stringify(s.api.tokenize(`hdbsql -u SYSTEM "SELECT * FROM X" ''`)), '["hdbsql","-u","SYSTEM","SELECT * FROM X",""]');
+});
+test('find -name "*.log" (따옴표) == 따옴표 없는 결과', () => {
+  const s = createSim();
+  const a = s.run('find /usr/sap/S4H -name "*.log"');
+  const b = s.run('find /usr/sap/S4H -name *.log');
+  ok(a.length >= 3 && has(a, /sapstart\.log$/), `결과 없음: ${a.join(' / ')}`);
+  eq(a.join('\n'), b.join('\n'));
+});
+test('grep "ERROR" file (따옴표 패턴)', () => {
+  const s = createSim();
+  ok(has(s.run('grep "ERROR" /usr/sap/S4H/D00/work/dev_w0'), /ERROR => DpWPCheck/));
+  eq(s.run("grep -c 'ERROR' /usr/sap/S4H/D00/work/dev_w0")[0], '1');
+});
+test('파이프: grep 따옴표 / -c / 따옴표 안의 | (정규식 OR)', () => {
+  const s = createSim();
+  const f = '/usr/sap/S4H/D00/work/dev_w0';
+  ok(has(s.run(`cat ${f} | grep "ERROR"`), /ERROR/));
+  eq(s.run(`cat ${f} | grep -c ERROR`).join('|'), '1');
+  const both = s.run(`cat ${f} | grep -E "ERROR|WAITING"`);
+  ok(has(both, /ERROR/) && has(both, /WAITING/), both.join(' / '));
+});
+test('파이프: head / tail / wc -l / 3단 이상', () => {
+  const s = createSim();
+  const f = '/usr/sap/S4H/D00/work/dev_w0';
+  eq(s.run(`cat ${f} | head -3`).length, 3);
+  eq(s.run(`cat ${f} | tail -n 2`).length, 2);
+  eq(s.run(`cat ${f} | wc -l`).join('|'), '18');
+  eq(s.run(`cat ${f} | grep M | grep -v ERROR | head -2 | wc -l`).join('|'), '2');
+});
+test('파이프: 미지원 필터는 조용히 무시하지 않고 알린다', () => {
+  const s = createSim();
+  ok(has(s.run('ps aux | awk x'), /command not found/));
+  ok(has(s.run('ps aux | vi'), /지원하지 않습니다/));
+  ok(has(s.run('ps aux |'), /syntax error/));
+});
+test('리다이렉션: SQL 의 > 와 <password> 는 리다이렉션이 아니다', () => {
+  const s = createSim();
+  s.api.switchServer('db1');
+  const r = s.run('hdbsql -i 00 -u SYSTEM -p <password> "SELECT * FROM M_SERVICES WHERE PORT > 30000"');
+  ok(has(r, /nameserver/) && !has(r, /command not found|저장/), r.join(' / '));
+});
+test('리다이렉션: > / >> 는 /tmp 에 실제로 기록되고 cat 으로 읽힌다', () => {
+  const s = createSim();
+  const r = s.run('ps aux | grep dw > /tmp/out.txt');
+  ok(!has(r, /dw\.sap/), '리다이렉션 시 화면에 본문이 출력되면 안 됨');
+  ok(has(s.run('cat /tmp/out.txt'), /dw\.sapS4H_D00/));
+  s.run('hostname >> /tmp/out.txt');
+  ok(has(s.run('tail -1 /tmp/out.txt'), /^s4happ01$/));
+  ok(has(s.run('ls /tmp'), /out\.txt/));
+  ok(has(s.run('date > /etc/hosts'), /Permission denied/), '보호 경로 쓰기 차단');
+});
+
+/* ═══ 2. 기본 명령 ═══ */
+console.log('\n[2] 기본 명령');
+test('cd ~ / cd / su - root 후 홈 디렉터리 존재', () => {
+  const s = createSim();
+  s.run('cd /tmp'); s.run('cd ~'); eq(s.state().cwd, '/home/s4hadm');
+  s.run('su - root'); eq(s.state().cwd, '/root');
+  ok(has(s.run('ls -a'), /\.bashrc/));
+  s.run('exit'); eq(s.state().user, 's4hadm');
+  s.api.switchServer('db1'); s.run('su - root');
+  ok(!has(s.run('ls'), /No such file/));
+});
+test('echo: $VAR 치환', () => {
+  const s = createSim();
+  eq(s.run('echo $SAPSYSTEMNAME ${SAPSYSTEM}').join('|'), 'S4H 00');
+  eq(s.run('echo "hello  world"').join('|'), 'hello  world');
+});
+test('ls -l 은 실행할 때마다 동일 (난수 없음)', () => {
+  const s = createSim();
+  eq(s.run('ls -l /usr/sap/S4H/D00/work').join('\n'), s.run('ls -l /usr/sap/S4H/D00/work').join('\n'));
+});
+test('DB OS 사용자는 <sid>adm (s4hadm) — s4hdb01adm 잔존 없음', () => {
+  ok(!/s4hdb0[12]adm/.test(bundle), 'js 소스에 s4hdb01adm/s4hdb02adm 문자열이 남아 있음');
+  const s = createSim(); s.api.switchServer('db1');
+  eq(s.run('whoami').join(), 's4hadm');
+  ok(has(s.run('id'), /uid=1001\(s4hadm\) gid=1000\(sapsys\)/));
+});
+test('커널 릴리스 표기 793 통일 (753 잔존 없음: saposcol 제외)', () => {
+  const s = createSim();
+  ok(has(s.run('disp+work -version'), /kernel release\s+793/));
+  ok(has(s.run('disp+work -V'), /compiled for\s+64 BIT/));
+  ok(has(s.run('R3trans -d'), /release 793/));
+  ok(has(s.run('head -1 /usr/sap/S4H/D00/work/dev_w0'), /release: "793"/));
+});
+
+test('HANA 데몬 프로세스명 hdb.sap<SID>_HDB<NR> — ps / HDB info (KBA 2095794 형식)', () => {
+  const s = createSim(); s.api.switchServer('db1');
+  const daemon = /\/usr\/sap\/S4H\/HDB00\/s4hdb01\/trace\/hdb\.sapS4H_HDB00 -d -nw -f \/usr\/sap\/S4H\/HDB00\/s4hdb01\/daemon\.ini pf=\/usr\/sap\/S4H\/SYS\/profile\/S4H_HDB00_s4hdb01/;
+  ok(has(s.run('ps -ef'), daemon) && has(s.run('ps -ef'), /sapstart pf=/));
+  const info = s.run('HDB info');
+  ok(/^USER\s+PID\s+PPID\s+%CPU\s+VSZ\s+RSS\s+COMMAND$/.test(info[0]), 'HDB info 헤더');
+  ok(has(info, daemon) && has(info, /\\_ hdbnameserver/) && has(info, /sapstartsrv pf=.* -D -u s4hadm/));
+  s.run('HDB stop'); s.flush();
+  const stopped = s.run('HDB info');
+  ok(!has(stopped, /hdb\.sapS4H_HDB00/) && !has(stopped, /hdbnameserver/), '정지 후에는 데몬·서비스 행이 없어야 함');
+  ok(has(stopped, /sapstartsrv pf=/), 'sapstartsrv 는 정지 후에도 남는다');
+  ok(!has(s.run('ps -ef'), /hdb\.sapS4H_HDB00|sapstart pf=/));
+});
+
+test('saposcol: Host Agent 소속 — SAP 정지와 무관, -k/-l 로 상태 전환', () => {
+  const s = createSim();
+  s.run('stopsap'); s.flush();
+  ok(has(s.run('saposcol -s'), /Collector\s+: running/), 'SAP 정지 중에도 saposcol 은 동작');
+  // 상태 리포트 레이아웃: KBA 1439391 (Collector Versions / running / dialog / Last write access …)
+  ok(has(s.run('saposcol -s'), /^Collector Versions :/) && has(s.run('saposcol -s'), /running : COLL .* 722/) && has(s.run('saposcol -s'), /dialog\s+: COLL/));
+  ok(has(s.run('saposcol -s'), /Last write access\s+:/) && has(s.run('saposcol -s'), /Collection Interval :/));
+  ok(has(s.run('saposcol -v'), /^SAPOSCOL version\s+COLL/));
+  s.run('saposcol -k');
+  ok(has(s.run('saposcol -s'), /not running/));
+  s.run('saposcol -l');
+  ok(has(s.run('saposcol -d'), /dialog 모드/) && has(s.run('saposcol -m'), /Memory total/));
+});
+
+/* ═══ 3. 기동 상태 일관성 ═══ */
+console.log('\n[3] 기동 상태 ↔ 출력 일관성');
+test('SAP 정지 후 netstat/lsof/telnet/ps 가 같은 이야기를 한다', () => {
+  const s = createSim();
+  ok(has(s.run('netstat -tlnp'), /:3200 /) && has(s.run('telnet s4happ01 3200'), /Connected/));
+  s.run('stopsap'); s.flush();
+  eq(s.state().sapOn, false);
+  const ns = s.run('netstat -tlnp');
+  ok(!has(ns, /:3200 |:3300 |:3600 /), 'netstat 에 서비스 포트가 남아 있음');
+  ok(has(ns, /:22 /) && has(ns, /:50013 .*sapstartsrv/), 'sshd·sapstartsrv 는 남아야 함');
+  eq(s.run('lsof -i :3200').length, 0);
+  ok(has(s.run('telnet s4happ01 3200'), /Connection refused/));
+  ok(!has(s.run('ps aux'), /dw\.sap/) && has(s.run('ps aux'), /sapstartsrv/));
+  s.run('startsap'); s.flush();
+  ok(has(s.run('ps aux'), /ig\.sapS4H_D00/) && has(s.run('ps aux'), /ms\.sapS4H_ASCS01/), 'sapstart 가 붙이는 프로세스명 (KBA 2525902)');
+});
+test('sapcontrol GetProcessList: 정지 시 GRAY/Stopped (접속 거부 아님)', () => {
+  const s = createSim();
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush();
+  const r = s.run('sapcontrol -nr 00 -function GetProcessList');
+  ok(has(r, /disp\+work.*GRAY, Stopped, , , 28472/) && !has(r, /NIECONN/), r.join(' / ')); // KBA 3800178 형식
+  ok(has(s.run('sapcontrol -nr 00 -function ABAPGetWPTable'), /NIECONN_REFUSED/));
+});
+test('sapcontrol GetProcessList: disp+work textstatus (정상 GREEN / DB 정지 YELLOW — Waiting for DB 문구 없음)', () => {
+  const s = createSim();
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /^disp\+work, Dispatcher, GREEN, Running, Message Server connection ok, Dialog Queue time: 0\.00 sec, /));
+  s.api.switchServer('db1'); s.run('HDB stop'); s.flush(); s.api.switchServer('ap1');
+  const r = s.run('sapcontrol -nr 00 -function GetProcessList');
+  ok(has(r, /^disp\+work, Dispatcher, YELLOW, DB connect without progress /), r.join(' / ')); // KBA 3415975 / 3435211
+  ok(!/Waiting for DB/.test(bundle), '근거 없는 textstatus "Waiting for DB" 가 남아 있음');
+});
+test('sapcontrol -nr 검증: 없는 인스턴스 번호는 접속 거부', () => {
+  const s = createSim();
+  ok(has(s.run('sapcontrol -nr 77 -function GetProcessList'), /NIECONN_REFUSED/));
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /msg_server.*GREEN/), 'AP1 -nr 01 = ASCS01');
+  s.api.switchServer('db1');
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /NIECONN_REFUSED/));
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /hdbindexserver.*GREEN/));
+});
+test('DB 정지 시 AP 기동 실패 / DB 기동 후 성공', () => {
+  const s = createSim();
+  s.run('stopsap'); s.flush();
+  s.api.switchServer('db1'); s.run('HDB stop'); s.flush();
+  s.api.switchServer('ap1');
+  eq(s.state().dbOn, false, 'AP 탭의 dbOn 은 DB1 상태를 따라야 함');
+  s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  eq(s.state().sapOn, false);
+  s.api.switchServer('db1'); s.run('HDB start'); s.flush();
+  s.api.switchServer('ap1'); s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  eq(s.state().sapOn, true);
+});
+
+/* ═══ 4. HA 모드 ═══ */
+console.log('\n[4] HA(이중화) 모드');
+for (const [label, cmd] of [['stopsap', 'stopsap'], ['sapcontrol Stop', 'sapcontrol -nr 00 -function Stop']]) {
+  test(`${label}@AP1 직후 AP2 로 전환해도 AP1 만 정지`, () => {
+    const s = createSim(); s.api.setHaMode(true);
+    s.run(cmd); s.api.switchServer('ap2'); s.flush();
+    const st = s.state();
+    eq(st.ap1On, false, 'ap1On'); eq(st.ap2On, true, 'ap2On'); eq(st.sapOn, true, 'AP2 화면의 sapOn');
+    s.api.switchServer('ap1'); eq(s.state().sapOn, false, 'AP1 복귀 시 sapOn');
+  });
+}
+test('HDB stop@DB2 직후 DB1 전환해도 DB2 만 정지', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db2');
+  s.run('HDB stop'); s.api.switchServer('db1'); s.flush();
+  const st = s.state();
+  eq(st.db2On, false); eq(st.db1On, true); eq(st.dbOn, true);
+});
+test('AP2: 인스턴스 D01 / NR 01 / 자체 프로파일·포트', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('ap2');
+  ok(has(s.run('ps aux | grep dw'), /dw\.sapS4H_D01 pf=.*S4H_D01_s4happ02/));
+  const ns = s.run('netstat -tlnp');
+  ok(has(ns, /:3201 /) && !has(ns, /:3200 /), ns.join(' / '));
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /NIECONN_REFUSED/), 'AP2 에 NR 00 없음');
+  ok(has(s.run('sapcontrol -nr 01 -function GetProcessList'), /disp\+work.*GREEN/));
+  ok(has(s.run('head -1 /usr/sap/S4H/D01/work/dev_w0'), /dev_w0/), 'D01 work 디렉터리 존재');
+  ok(has(s.run('grep rdisp/mshost /usr/sap/S4H/SYS/profile/S4H_D01_s4happ02'), /= s4happ01$/), '메시지 서버 호스트는 AP1 유지');
+  s.run('sapcontrol -nr 01 -function Stop'); s.flush();
+  eq(s.state().ap2On, false); eq(s.state().ap1On, true);
+});
+test('hdbnsutil -sr_state: Primary/Secondary 레이아웃 (KBA 3193844 / 3110398), 오프라인은 online: false', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db1');
+  const p = s.run('hdbnsutil -sr_state');
+  for (const re of [/^online: true$/, /^mode: primary$/, /^operation mode: primary$/, /^site id: 1$/, /^is source system: true$/,
+    /^is secondary\/consumer system: false$/, /^has secondaries\/consumers attached: true$/, /^is a takeover active: false$/,
+    /^is primary suspended: false$/, /^s4hdb01 -> \[SITE_2\] s4hdb02$/, /^s4hdb01 -> \[SITE_1\] s4hdb01$/, /^done\.$/]) ok(has(p, re), 'primary: ' + re);
+  s.api.switchServer('db2');
+  const q = s.run('hdbnsutil -sr_state');
+  for (const re of [/^online: true$/, /^mode: sync$/, /^operation mode: logreplay$/, /^site id: 2$/, /^is source system: false$/,
+    /^is secondary\/consumer system: true$/, /^active primary site: 1$/, /^primary masters: s4hdb01$/, /^s4hdb02 -> \[SITE_1\] s4hdb01$/]) ok(has(q, re), 'secondary: ' + re);
+  ok(!has(q, /is primary suspended/));
+  s.run('HDB stop'); s.flush();
+  const off = s.run('hdbnsutil -sr_state');
+  ok(has(off, /^online: false$/) && has(off, /^operation mode: unknown$/) && has(off, /^mode: sync$/));
+  ok(!has(off, /^Host Mappings:/), '오프라인에서는 Host Mappings 없음');
+});
+test('DB2(Secondary): hdbsql 거부, 복제 모드 SYNC 일관', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db2');
+  eq(s.run('hostname').join(), 's4hdb02');
+  ok(has(s.run('hdbsql -i 00 -u SYSTEM -p x "SELECT * FROM M_SERVICES"'), /Connection refused/));
+  ok(has(s.run('hdbnsutil -sr_state'), /^mode: sync$/));
+  ok(has(s.run('hdbcons "replication info"'), /SYNC \(secondary\)/));
+  ok(has(s.run('cat /hana/shared/S4H/global/hdb/custom/config/global.ini'), /operation_mode = logreplay/));
+  ok(has(s.run('telnet s4hdb02 30015'), /refused/) && has(s.run('telnet s4hdb01 30015'), /Connected/));
+  s.api.switchServer('db1');
+  ok(has(s.run('hdbcons "replication info"'), /s4hdb02 \(SYNC\)/), 'Primary 쪽도 SYNC');
+});
+test('모드 전환 시 현재 서버의 cwd 보존', () => {
+  const s = createSim(); s.run('cd /tmp'); s.api.setHaMode(true);
+  eq(s.state().cwd, '/tmp');
+});
+
+/* ═══ 5. 퀴즈 ═══ */
+console.log('\n[5] 퀴즈 엔진 / 82개 시나리오');
+test('DB 탭에서 AP 퀴즈 시작해도 initialState 유지', () => {
+  const s = createSim(); s.api.switchServer('db1');
+  const q = s.api.QUIZZES.find((x) => x.tab === 'ap' && x.initialState && x.initialState.sapOn === false);
+  s.api.QuizEngine.start(q.id);
+  const st = s.state();
+  eq(st.activeServer, 'ap1'); eq(st.sapOn, false, `${q.id} sapOn`); eq(st.ap1On, false);
+});
+test('이중화 모드의 AP2/DB2 에서 일반 퀴즈 시작 → Primary 쪽으로 정렬', () => {
+  const s = createSim(); s.api.setHaMode(true); s.api.switchServer('db2');
+  const q = s.api.QUIZZES.find((x) => !x.haOnly && x.tab === 'db');
+  s.api.QuizEngine.start(q.id);
+  eq(s.state().activeServer, 'db1');
+});
+test('퀴즈 정의: 82개 / ID 중복 없음 / haOnly 5개', () => {
+  const s = createSim(); const Q = s.api.QUIZZES;
+  eq(Q.length, 82);
+  eq(new Set(Q.map((x) => x.id)).size, 82);
+  eq(Q.filter((x) => x.haOnly).length, 5);
+});
+
+// 힌트에서 실행할 명령 추출: 힌트 전체가 패턴에 맞으면 그대로, 아니면 설명 문구 앞부분
+function hintCommand(step) {
+  const hint = (step.hint || '').trim();
+  const pat = step.expect.pattern;
+  const match = (s) => (pat && typeof pat.test === 'function' ? pat.test(s) : s === pat);
+  if (match(hint)) return hint;
+  for (const sep of [/\s+[를을]\s/, /\s+—\s/, /\s+\(/]) {
+    const head = hint.split(sep)[0].trim();
+    if (head && match(head)) return head;
+  }
+  return null;
+}
+const ERRORISH = /command not found|검색 결과 없음|일치하는 행 없음|No such file|지원하지 않습니다|not supported|unknown option|unknown command|syntax error|파라미터 없음|NIECONN_REFUSED|Connection refused|Permission denied|does not exist|Is a directory/;
+const NOISE = /^✔|^✗|^─+$|^═+$|퀴즈 완료|^▶|^\s+모드:/;
+
+test('82개 퀴즈: 힌트대로 입력하면 단계별 모드가 끝까지 완료되고, 힌트 명령이 오류/빈 출력이 아니다', () => {
+  const ids = createSim().api.QUIZZES.map((q) => q.id);
+  const problems = [];
+  for (const id of ids) {
+    const s = createSim();
+    const Q = s.api.QUIZZES.find((x) => x.id === id);
+    if (Q.haOnly) s.api.setHaMode(true);
+    s.api.QuizEngine.start(id, 'step'); s.flush();
+    Q.steps.forEach((step, i) => {
+      const e = step.expect;
+      const tag = `${id}#${i + 1}`;
+      // state 단계는 앞 명령의 타이머가 끝나는 즉시 자동 통과하므로 이미 지나갔을 수 있다
+      if (e.type === 'state' && (s.api.QuizEngine.stepIdx > i || !s.api.QuizEngine.active)) return;
+      if (s.api.QuizEngine.stepIdx !== i || !s.api.QuizEngine.active) { problems.push(`${tag} 도달 전 진행 어긋남 (stepIdx=${s.api.QuizEngine.stepIdx}, active=${s.api.QuizEngine.active})`); return; }
+      if (e.type === 'tab') s.api.switchServer(e.value === 'ap' ? 'ap1' : 'db1');
+      else if (e.type === 'server') s.api.switchServer(e.value);
+      else if (e.type === 'state') s.flush();
+      else if (e.type === 'cmd') {
+        const cmd = hintCommand(step);
+        if (!cmd) { problems.push(`${tag} 힌트에서 정답 명령을 추출할 수 없음: "${step.hint}"`); return; }
+        const outLines = s.run(cmd).filter((l) => !NOISE.test(l));
+        // 파일 내용에 들어 있는 Usage 문구 등은 오류가 아니므로 cat/vi/less 류는 제외
+        const bad = /^(cat|vi|vim|less|more|head|tail)\s/.test(cmd) ? null : outLines.find((l) => ERRORISH.test(l));
+        const expectFail = /거부|refused|실패|fail|오류|에러|error|차단|불가|없/i.test(`${step.instruction} ${step.feedback || ''}`);
+        if (bad && !expectFail) problems.push(`${tag} [${s.state().activeServer}] $ ${cmd} → ${bad.slice(0, 100)}`);
+        if (!outLines.length) problems.push(`${tag} $ ${cmd} → 출력 없음`);
+        s.flush();
+      }
+    });
+    if (s.api.QuizEngine.active) problems.push(`${id} 모든 단계를 수행했는데 완료되지 않음 (stepIdx=${s.api.QuizEngine.stepIdx}/${Q.steps.length})`);
+    else if (!s.api.QuizStorage.isDone(id)) problems.push(`${id} 완료 기록 누락`);
+  }
+  ok(problems.length === 0, `${problems.length}건\n${problems.join('\n')}`);
+});
+test('자유 모드: goalState 달성 시 자동 완료 (Q001)', () => {
+  const s = createSim();
+  s.api.QuizEngine.start('Q001', 'free');
+  s.api.switchServer('db1'); s.run('HDB start'); s.flush();
+  ok(s.api.QuizEngine.active, 'DB 만 기동한 시점엔 미완료');
+  s.api.switchServer('ap1'); s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  ok(!s.api.QuizEngine.active && s.api.QuizStorage.isDone('Q001'));
+});
+
+/* ═══ 6. 데이터 정합성 ═══ */
+console.log('\n[6] 데이터 정합성');
+test('FILES 의 모든 경로가 FS 에 등록돼 있다 (ls 로 보이지 않는 파일 없음)', () => {
+  const s = createSim(); const a = s.api; const orphans = [];
+  for (const [nm, FS, FILES] of [['AP', a.FS_AP, a.FILES_AP], ['AP2', a.FS_AP2, a.FILES_AP2], ['DB', a.FS_DB, a.FILES_DB], ['DB2', a.FS_DB2, a.FILES_DB2]]) {
+    for (const p of Object.keys(FILES)) {
+      const par = p.split('/').slice(0, -1).join('/') || '/';
+      if (!(FS[par] && FS[par].includes(p.split('/').pop()))) orphans.push(`${nm}:${p}`);
+    }
+    for (const d of Object.keys(FS)) {
+      if (d === '/') continue;
+      const par = d.split('/').slice(0, -1).join('/') || '/';
+      if (!(FS[par] && FS[par].includes(d.split('/').pop()))) orphans.push(`${nm}:(dir)${d}`);
+    }
+  }
+  ok(!orphans.length, orphans.join('\n'));
+});
+test('FILE_META 경로가 실제 FS 에 존재', () => {
+  const s = createSim(); const a = s.api;
+  const all = [a.FS_AP, a.FS_AP2, a.FS_DB, a.FS_DB2];
+  const missing = Object.keys(a.FILE_META).filter((p) => {
+    const par = p.split('/').slice(0, -1).join('/'); const n = p.split('/').pop();
+    return !all.some((FS) => (FS[par] || []).includes(n));
+  });
+  ok(!missing.length, missing.join('\n'));
+});
+test('CMDS 에 같은 명령어가 두 번 정의돼 있지 않다 (뒤 정의가 앞을 조용히 덮어씀)', () => {
+  const src = fs.readFileSync(path.join(jsDir, '05-commands.js'), 'utf8');
+  const keys = [...src.matchAll(/^  (?:'([^']+)'|([A-Za-z_$][\w$]*))\s*\(/gm)].map((m) => m[1] || m[2]);
+  const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
+  ok(keys.length > 50, `핸들러 추출 실패 (${keys.length}개)`);
+  ok(!dup.length, `중복 정의: ${dup.join(', ')}`);
+});
+test('힌트 버튼(index.html)의 모든 명령이 오류 없이 실행된다', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const problems = [];
+  for (const [srv, id] of [['ap1', 'hb-ap'], ['db1', 'hb-db'], ['ap2', 'hb-ap2'], ['db2', 'hb-db2']]) {
+    const block = (html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</div>`)) || [])[1] || '';
+    // 브라우저와 같은 순서로 해석: ① HTML 속성값은 첫 번째 " 에서 끝난다 ② 엔티티 디코드 ③ JS 로 평가
+    //  (예전의 onclick="rc('… \"*.log\"')" 는 ①에서 잘려 SyntaxError 가 나던 버그 — &quot; 를 써야 한다)
+    const attrs = [...block.matchAll(/<span\b[^>]*?\bonclick="([^"]*)"/g)].map((m) => m[1]);
+    ok(attrs.length > 5, `${id}: 버튼 추출 실패`);
+    const cmds = [];
+    for (const raw of attrs) {
+      const js = raw.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+      try {
+        let captured = null;
+        new Function('rc', js)((c) => { captured = c; });
+        if (typeof captured !== 'string') throw new Error('rc() 가 호출되지 않음');
+        cmds.push(captured);
+      } catch (e) {
+        problems.push(`[${srv}] onclick 구문 오류: ${raw} → ${e.message}`);
+      }
+    }
+    for (const cmd of cmds) {
+      const s = createSim();
+      if (srv.endsWith('2')) s.api.setHaMode(true);
+      s.api.switchServer(srv);
+      const outLines = s.run(cmd); s.flush();
+      const bad = outLines.find((l) => ERRORISH.test(l));
+      if (bad) problems.push(`[${srv}] ${cmd} → ${bad.slice(0, 90)}`);
+      if (!outLines.length) problems.push(`[${srv}] ${cmd} → 출력 없음`);
+    }
+  }
+  ok(!problems.length, problems.join('\n'));
+});
+
+/* ── 결과 ── */
+console.log(`\n${'-'.repeat(50)}\n  Total: ${passed + failures.length}  Passed: ${passed}  Failed: ${failures.length}`);
+process.exit(failures.length ? 1 : 0);

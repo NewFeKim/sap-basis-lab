@@ -211,7 +211,14 @@ python3 -m http.server 8080        # → http://localhost:8080  (multi-file main
 # after editing css/*.css or js/*.js, rebuild the single-file distribution
 python3 tools/build.py             # → dist/index.html
 python3 tools/build.py --check     # verify dist/index.html isn't stale (exit 1 if so)
+
+# verification (no test framework — Python/Node standard library only)
+python3 .claude/skills/run-sap-bc-terminal/smoke.py   # 48 structural checks
+node tools/codex-review.mjs . index.html 82           # static review
+node tools/behavior-test.mjs                          # runs real commands + all 82 quizzes on a fake DOM
 ```
+
+The same four checks run in GitHub Actions on every push/PR (`.github/workflows/ci.yml`).
 
 No npm install. No bundler. No backend.
 
@@ -228,7 +235,7 @@ Maintainer Request
 Team Lead (Claude Code — orchestrator)
     ├── Planner agent   →  docs/scenarios/    (scenario & learning design)
     ├── Searcher agent  →  docs/references/   (SAP/SUSE doc research)
-    └── Developer agent →  index.html         (implementation)
+    └── Developer agent →  js/ · css/ · index.html  (implementation → tools/build.py)
                                │
                                ▼
                     Codex PR Review (P0/P1 block merge)
@@ -265,10 +272,19 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 실환경 검수 현황 (SAP Notes/KBA 기반):
 
 - ✅ `sapcontrol GetProcessList` 컬럼 순서 — 검증 완료 (`name, description, dispstatus, textstatus, starttime, elapsedtime, pid` · KBA 2237021 / 2610358)
-- ✅ `dispstatus` 값 — GREEN/YELLOW/GRAY로 교정 (RED는 비표준 · KBA 3303514 / 2237021)
+- ✅ `dispstatus` 값 — GRAY/GREEN/YELLOW/RED 4종 (KBA 3601681). 정지된 NetWeaver 프로세스는 GRAY, 비정상은 YELLOW(KBA 3303514 / 2237021), RED는 HANA 서비스 기동 실패 등에서 발생(KBA 2649558) — 과거 "RED는 비표준" 표기는 오류여서 정정
 - ✅ `startsap` / `stopsap` — deprecated 안내 출력 (SAP Note 1763593 / 809477, sapcontrol 권장)
-- ⬜ `dpmon` 컬럼 레이아웃 — 추가 검수 필요 (직접 Note 근거 부족)
-- ⬜ `hdbnsutil -sr_state` 세부 라인 — HANA 버전별 차이 확인 가능
+- ✅ 정지 인스턴스의 `GetProcessList` — `GRAY, Stopped, , , pid` (접속 거부 아님 · KBA 3800178 / 1984140)
+- ✅ `NIECONN_REFUSED` — sapstartsrv(5`<NR>`13)에 접속하지 못할 때만 발생 → 호스트에 없는 `-nr` 지정 시 재현 (KBA 1916333 / 3028932)
+- ✅ OS 프로세스명 `dw.sap<SID>_<INST>` (ms/ig 접두 포함) — `ps`·`netstat`·`top` 반영 (KBA 2525902)
+- ✅ HSR Secondary의 `hdbsql` 접속 → `-10709 Connection refused` (KBA 3562151)
+- ✅ `saposcol` 옵션 의미(-l/-k/-s/-v/-d/-m)와 `-s` 상태 리포트 레이아웃 — SAP Host Agent 소속 (Note 548699 / KBA 1439391 / 2180367)
+- ✅ ENSA2 엔큐 서버 프로세스명 `enq.sap<SID>_<INST>` (Note 2501860 / KBA 3326532), HANA 데몬 `…/trace/hdb.sap<SID>_HDB<NR>` 및 `HDB info` 형식 (KBA 2095794 / 3588963)
+- ⬜ `saposcol` x86_64·7.22의 정확한 버전 문자열, `-l`/`-k`/`-d`/`-m` 실제 출력 — Note에 샘플 없음(추정)
+- ✅ `disp+work` textstatus — 정상 `Running, Message Server connection ok, Dialog Queue time: 0.00 sec`(KBA 3468158), DB 접속 불가 YELLOW `DB connect without progress`(KBA 3415975 / 3435211, 서식은 커널 796+ 기준)
+- ✅ `hdbnsutil -sr_state` 블록 구성·Host Mappings 형식·오프라인 `online: false` (KBA 3193844 / 3110398, help.sap.com, Note 2315257)
+- ⬜ `dpmon` — 7.40 SP2에서 출력 형식 변경(Note 42074), 변경 후 표 샘플은 Note에 없음. 시뮬레이터는 메뉴 없이 구형식에 가까운 표를 출력
+- ⬜ `hdbnsutil -sr_state`의 Site Mappings 이하 블록, `-sr_stateConfiguration` 출력 — 전체 샘플 근거 미확보
 - ⬜ HANA trace 파일 메시지 포맷 (`alert_*.trc`, `nameserver_*.trc`) — 정밀 검수 여지
 
 ---
@@ -283,6 +299,7 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 | v0.100 | 2026-06-03 | Version management, 9 new commands, Agent architecture, Codex integration |
 | v0.100 | 2026-06-03 | HA dual-server mode (AP1/AP2/DB1/DB2), 77 quizzes, `server` step type |
 | v0.100 | 2026-06-04 | HA quiz improvements: haHint/haInstruction, 5 HA-only quizzes (82 total) |
+| v0.100 | 2026-12-31 | Quote-aware command parser, real pipe filters (`head`/`tail`/`grep -c`/`wc`), working `>` redirection to `/tmp`, HA state-race fixes, per-server AP2/DB2 output, `sapcontrol -nr` validation, behavior tests + CI |
 
 > **Versioning note:** v1–v3 were prototype milestones (numbered per release day). Starting 2026-06-03 the project adopted the `APP_VERSION` scheme — `v0.x` marks the pre-1.0 phase; **v1.0 is reserved for the release whose command outputs have been fully audited against official SAP documentation** (see the verification checklist in [Contribution](#contribution)).
 

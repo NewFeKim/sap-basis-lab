@@ -9,9 +9,14 @@ let activeServer='ap1'; // 'ap1'|'ap2'|'db1'|'db2' — 실제 활성 서버
 let haMode=false;       // false=단일, true=이중화
 let HOST=AP_HOST;
 
+/* ── localStorage 안전 래퍼 — 차단/용량 초과 환경(file://, 시크릿 모드 등)에서도 스크립트가 죽지 않도록 ── */
+function lsGet(key){try{return localStorage.getItem(key);}catch(e){return null;}}
+function lsSet(key,val){try{localStorage.setItem(key,val);}catch(e){/* 저장 실패는 무시 — 기능은 계속 동작 */}}
+
 /* ── 글씨 크기 조절 ── */
 const FS_MIN=13, FS_MAX=20, FS_STEP=1;
-let termFs=parseInt(localStorage.getItem('termFs')||FS_MIN,10);
+let termFs=parseInt(lsGet('termFs')||FS_MIN,10);
+if(!(termFs>=FS_MIN&&termFs<=FS_MAX))termFs=FS_MIN; // 손상된 저장값 방어
 function adjFs(delta){
   const next=Math.min(FS_MAX,Math.max(FS_MIN,termFs+delta*FS_STEP));
   if(next===termFs)return;
@@ -20,14 +25,14 @@ function adjFs(delta){
   document.getElementById('fs-val').textContent=termFs+'px';
   document.getElementById('fs-dec').classList.toggle('fs-disabled',termFs<=FS_MIN);
   document.getElementById('fs-inc').classList.toggle('fs-disabled',termFs>=FS_MAX);
-  localStorage.setItem('termFs',termFs);
+  lsSet('termFs',termFs);
 }
 // 버전 표시 및 haMode 복원 — 항상 실행
 document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('page-version').textContent=`신입 Basis 컨설턴트를 위한 OS단 실습 환경 · ${APP_VERSION}`;
   document.title=`SAP Basis Training Terminal ${APP_VERSION}`;
   // 저장된 HA 모드 복원
-  if(localStorage.getItem('haMode')==='1')setHaMode(true);
+  if(lsGet('haMode')==='1')setHaMode(true);
 });
 // 페이지 로드 시 저장된 글씨 크기 적용
 (function initFs(){
@@ -46,10 +51,10 @@ let ap1On=true;   // AP1 독립 기동 상태
 // AP2 서버 상태 (이중화 전용)
 let ap2Cwd='/usr/sap/S4H', ap2User='s4hadm', ap2On=true;
 // DB1 서버 상태 (기존 dbCwd/dbUser 대응)
-let dbCwd='/usr/sap/S4H/HDB00', dbUser='s4hdb01adm', dbOn=true;
+let dbCwd='/usr/sap/S4H/HDB00', dbUser='s4hadm', dbOn=true; // HANA SID=S4H → <sid>adm = s4hadm
 let db1On=true;   // DB1 독립 기동 상태
 // DB2 서버 상태 (이중화 전용)
-let db2Cwd='/hana/shared/S4H', db2User='s4hdb02adm', db2On=true;
+let db2Cwd='/hana/shared/S4H', db2User='s4hadm', db2On=true; // HSR 양쪽 사이트는 동일 SID/<sid>adm
 
 // 현재 활성 상태 (탭 전환 시 교체)
 let cwd=apCwd, user=apUser;
