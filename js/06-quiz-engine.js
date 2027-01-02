@@ -74,6 +74,7 @@ const QuizEngine={
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;
       (q.initialState.faults||[]).forEach(f=>{if(f in faults)faults[f]=true;});
+      if(q.initialState.kernel)kernelSetup(q.initialState.kernel);   // 커널 패치 실습의 시작 상태
       if(typeof syncSrConfig==='function')syncSrConfig();
     }
     _syncActiveFlags();

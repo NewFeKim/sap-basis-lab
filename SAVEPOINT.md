@@ -10,12 +10,26 @@
 | 항목 | 값 |
 |---|---|
 | **앱 버전** | v0.100 |
-| **작업 브랜치** | `feat/faults-takeover-shell-a11y` — `fix/terminal-parsing-ha-state` 위에 쌓음. 둘 다 main 미병합 · 로컬 커밋 · **푸시 전** |
-| **최신 작업** | 개발 묶음 6종 완료 (셸·접근성·장애 주입·HSR 테이크오버·Host Agent/OS 명령·콘텐츠 검수) — 2026-12-31 |
-| **갱신 날짜** | 2026-12-31 |
-| **규모** | 명령 95개 · 퀴즈 100개(단일 90 + HA 전용 10 · 초급 51 / 중급 28 / 고급 21) |
-| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist, 기대값 100) · behavior-test 60/60 · 브라우저 확인(콘솔 에러 없음) |
+| **작업 브랜치** | `feat/kernel-patch` — `feat/faults-takeover-shell-a11y`(PR #3) 위에 쌓음. 아래 두 브랜치는 푸시·PR 완료(미병합): `fix/terminal-parsing-ha-state` = PR #2 → main, `feat/faults-takeover-shell-a11y` = PR #3 → fix 브랜치 |
+| **최신 작업** | SAP 커널 패치 실습 (쓰기 가능한 FS · SAPCAR/saproot.sh/sapcpe · 퀴즈 T001~T005) — 2027-01-02 |
+| **갱신 날짜** | 2027-01-02 |
+| **규모** | 명령 103개 · 퀴즈 105개(단일 95 + HA 전용 10 · 초급 52 / 중급 30 / 고급 23) |
+| **검증** | build `--check` OK · smoke 48/48 (루트·dist) · codex-review No findings (루트·dist, 기대값 105) · behavior-test 70/70 · 브라우저 확인(콘솔 에러 없음) |
 | **GitHub Pages** | 배포 중 — https://newfekim.github.io/sap-basis-lab/ |
+
+---
+
+## 커널 패치 실습 (2027-01-02, `feat/kernel-patch`)
+
+- **쓰기 가능한 파일시스템** — `cp`/`mv`/`mkdir`/`rm` (04-core.js `fsCopy`·`fsRemove`·`fsMkdir`·`fsGlob`, 허용 영역 `fsCanWrite`). 처음 바꾸기 직전 상태를 저장해 `fsReset()` 으로 복원
+- **커널 상태** — `kdirs{경로:{exe,db}}`: 중앙(`/sapmnt/S4H/exe/uc/linuxx86_64`, `SYS/exe/run`·`SYS/exe/uc/linuxx86_64` 는 같은 배열을 가리키는 링크) / 인스턴스(`D00/exe`). 커널 파일을 복사·이동하면 레벨이 따라간다(`kMerge`)
+- **명령** — `SAPCAR -xvf/-tvf`, `./saproot.sh S4H`(root), `sapcpe pf=…`, `kernel status|reset|break`, `sapcontrol StopService`, `ls -l <파일>`
+- **기동 연동** — 인스턴스 기동 때 `kernelStart()` 가 sapcpe 복사 + 판정(불완전한 커널이면 기동 실패), `kernelNotes()` 가 경고(한쪽만 적용 · sapuxuserchk s-bit 상실). `work/sapcpe.log` 생성
+- **버전 출력 연동** — `disp+work -version`(경로로 실행하면 그 디렉터리의 레벨), `GetVersionInfo`, `sappfpar`, `saphostctrl`, `sapmanifest.mf`
+- **프로파일 정정** — D00 의 `DIR_CT_RUN`/`DIR_EXECUTABLE` 을 표준 값으로, `Execute_00 = immediate $(DIR_CT_RUN)/sapcpe…` 추가 (Note 1104735)
+- **퀴즈** T001~T005 (범주 `T. 커널 패치`), `initialState.kernel`, `simState('kernel.*')`
+- **근거** — SAP for Me 조사 3회(Note 19466·1104735·2350788·927637·39876, KBA 1957798·3844459·3446056·2573122·2465715·3170377). 미확보 항목은 `docs/references/CMD_kernel_patch.md`
+- **알려진 한계** — AP2·ASCS01 은 기준 버전 고정. `StopService` 뒤 `journalctl` 은 장애 주입(startsrvDown)과 같은 "killed" 행을 보인다
 
 ---
 

@@ -85,3 +85,19 @@ let hdbuserStore={
   'DBACOCKPIT':{env:`${DB_HOST}:30015`, user:'SAPDBCTRL'},
 };
 
+
+/* ── SAP 커널 패치 실습 (AP1) ─────────────────
+   커널 디렉터리별 패치 레벨: exe = DB 독립 부분(SAPEXE.SAR — disp+work·sapstartsrv·gwrd·icman…),
+                              db  = DB 의존 부분(SAPEXEDB.SAR — R3trans·tp·dbhdbslib.so…)
+   값: 숫자(패치 레벨) | 'partial'(압축 해제가 중간에 끊긴 상태) | null(파일 없음)
+   중앙 디렉터리(KDIR_CENTRAL, NFS)에 패치를 풀고 → 인스턴스 기동 때 sapcpe 가 인스턴스 디렉터리(KDIR_INST)로 복사한다. */
+const KP_OLD=100, KP_NEW=200;
+const KDIR_CENTRAL='/sapmnt/S4H/exe/uc/linuxx86_64';   // DIR_CT_RUN
+const KDIR_RUN='/usr/sap/S4H/SYS/exe/run';             // → KDIR_CENTRAL 심볼릭 링크
+const KDIR_UC='/usr/sap/S4H/SYS/exe/uc/linuxx86_64';   // 같은 곳을 가리키는 또 하나의 경로 (SYS/exe/uc → /sapmnt/S4H/exe/uc)
+const KDIR_INST='/usr/sap/S4H/D00/exe';                // DIR_EXECUTABLE (sapcpe 가 채우는 로컬 사본)
+const KDIR_PATCH='/sapmnt/S4H/kernel_patch';           // 내려받은 패치 아카이브
+let kdirs={[KDIR_CENTRAL]:{exe:KP_OLD,db:KP_OLD},[KDIR_INST]:{exe:KP_OLD,db:KP_OLD}};
+let kRootDone=true;   // 중앙 디렉터리에 saproot.sh 가 적용돼 있는가 (커널 파일을 바꾸면 false)
+// 인스턴스 디렉터리의 sapuxuserchk 소유자(root)·s-bit — sapcpe 가 새 커널을 복사하면 둘 다 사라진다 (Note 927637)
+let kSux={own:true,suid:true};

@@ -74,7 +74,7 @@ State
 Data
 ├── FS_AP / FS_DB      — virtual filesystem trees
 ├── FILES_AP / FILES_DB — simulated file contents
-└── QUIZZES[]          — 100 quiz definitions (haOnly:true for 10 HA-only)
+└── QUIZZES[]          — 105 quiz definitions (haOnly:true for 10 HA-only)
 
 QuizEngine
 ├── step types: cmd (regex), tab, server, state
@@ -220,7 +220,8 @@ fault list | fault on <name> | fault off all         # inject faults without a q
 | **Q** | **HA 이중화 전용** (haOnly) — 복제 점검, 테이크오버, 재등록 | **10** |
 | **R** | **장애 대응** — WP 크래시, 메시지 서버 단절, DB 접속 불가, HANA 서비스 RED, sapstartsrv 다운 | **8** |
 | **S** | **Host Agent / OS 점검** — NFS, 커널 파라미터, cleanipc, 네트워크 | **5** |
-| **Total** | Single mode: **90** / HA mode: **100** (초급 51 · 중급 28 · 고급 21) | |
+| **T** | **커널 패치** — 패치 레벨 확인, 적용(100 → 200), 한쪽만 적용된 커널, 롤백, sapuxuserchk 권한 | **5** |
+| **Total** | Single mode: **95** / HA mode: **105** (초급 52 · 중급 30 · 고급 23) | |
 
 퀴즈 목록에서 **검색(제목·ID·명령어) · 난이도 · 미완료만** 필터를 쓸 수 있고, 완료하면 "왜 이렇게 하는가" 해설이 출력됩니다.
 퀴즈 없이 장애 상황만 만들어 보고 싶다면 터미널에서 `fault list` 를 입력하세요.
@@ -251,8 +252,8 @@ python3 tools/build.py --check     # verify dist/index.html isn't stale (exit 1 
 
 # verification (no test framework — Python/Node standard library only)
 python3 .claude/skills/run-sap-bc-terminal/smoke.py   # 48 structural checks
-node tools/codex-review.mjs . index.html 100          # static review
-node tools/behavior-test.mjs                          # runs real commands + all 100 quizzes on a fake DOM (60 tests)
+node tools/codex-review.mjs . index.html 105          # static review
+node tools/behavior-test.mjs                          # runs real commands + all 105 quizzes on a fake DOM (70 tests)
 ```
 
 The same four checks run in GitHub Actions on every push/PR (`.github/workflows/ci.yml`).
@@ -328,6 +329,8 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 - ✅ systemd 유닛 `SAP<SID>_<NR>.service` (Note 3139184), 테이크오버/재등록 동작과 오류 문구 (help.sap.com, KBA 2244930 / 2142892 / 3393378), `systemReplicationStatus.py` 형식·종료 코드 (help.sap.com)
 - ✅ Host Agent: `saphostexec -status`, `saphostctrl ListInstances/ListDatabases` (KBA 2665681 / 1831200, Note 2518569)
 - ⬜ Note에 샘플이 없어 추정으로 둔 것: `saposcol` x86_64·7.22 버전 문자열, `cleanipc` 출력, `tp showbuffer`/`import` 콘솔, `StartService` 단독 출력, `-sr_takeover` 성공 문구, `-sr_stateConfiguration` 전문, `-sr_state`의 Site Mappings 이하 블록
+- ✅ 커널 패치 절차(Note 19466), sapcpe 의 역할과 프로파일 줄(Note 1104735), `SAPCAR -xvf` 출력(KBA 3446056), `sapcpe.log` 위치·머리말·경고 행(Note 39876 / KBA 1957798 / 3844459), sapuxuserchk s-bit 조치(Note 927637)
+- ⬜ 커널 패치에서 추정으로 둔 것: `SAPCAR -tvf` 목록·오류 문구, `saproot.sh` 출력, `sapmanifest.mf` 원본 표기, 아카이브 GUID·patch 200 빌드 정보. 교육용 구성: 깨진 커널의 증상, "saproot.sh 를 빠뜨리면 sapuxuserchk 가 덮어써진다"는 연결 (상세: `docs/references/CMD_kernel_patch.md`)
 - ⬜ `dpmon` — 7.40 SP2에서 출력 형식 변경(Note 42074), 변경 후 표 샘플은 Note에 없음. 시뮬레이터는 메뉴 없이 구형식에 가까운 표를 출력
 - ⬜ 교육용으로 구성한 것(실제 문구 아님): HANA indexserver 기동 실패의 원인·트레이스 행, ABAP syslog 문구, `GetAlertTree` 노드 구성, 기본 트레이스의 과거 사건 행
 - ⬜ HANA trace 파일 메시지 포맷 (`alert_*.trc`, `nameserver_*.trc`) — 정밀 검수 여지
@@ -348,6 +351,7 @@ This is a practical demonstration of **AI-assisted open-source maintainership**:
 | v0.100 | 2026-06-04 | HA quiz improvements: haHint/haInstruction, 5 HA-only quizzes (82 total) |
 | v0.100 | 2026-12-31 | Quote-aware command parser, real pipe filters (`head`/`tail`/`grep -c`/`wc`), working `>` redirection to `/tmp`, HA state-race fixes, per-server AP2/DB2 output, `sapcontrol -nr` validation, behavior tests + CI |
 | v0.100 | 2026-12-31 | Fault injection (5 faults + `fault` command), HSR takeover / re-register, Host Agent · IPC · OS commands, `;` `&&` `||` chaining + `awk`/`sed`/`cut`, keyboard-accessible UI, quiz search & completion notes, outputs re-verified against SAP Notes/KBAs — 100 quizzes, 60 behavior tests |
+| v0.100 | 2027-01-02 | SAP kernel patch practice (`SAPCAR`, `saproot.sh`, `sapcpe`, `kernel`), writable filesystem (`cp`/`mv`/`mkdir`/`rm`), 5 kernel-patch quizzes (105 total), behavior tests 60 → 70 |
 
 > **Versioning note:** v1–v3 were prototype milestones (numbered per release day). Starting 2026-06-03 the project adopted the `APP_VERSION` scheme — `v0.x` marks the pre-1.0 phase; **v1.0 is reserved for the release whose command outputs have been fully audited against official SAP documentation** (see the verification checklist in [Contribution](#contribution)).
 

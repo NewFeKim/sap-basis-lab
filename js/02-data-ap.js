@@ -8,11 +8,10 @@ const FS_AP={
   '/usr/sap/S4H':['D00','SYS','ASCS01'],
   '/usr/sap/S4H/D00':['work','exe','log','data'],
   '/usr/sap/S4H/D00/work':['dev_w0','dev_w1','dev_w2','dev_w3','dev_disp','dev_icm','dev_ms','dev_rfc','stderr','stdout','sapstart.log'],
-  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'],
+  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','sapuxuserchk','sapcpe','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','dbhdbslib.so','sapmanifest.mf'],
   '/usr/sap/S4H/D00/log':['SLOG00'],   // ABAP 시스템 로그(바이너리) — 내용은 sapcontrol ABAPReadSyslog / SM21 로 본다
   '/usr/sap/S4H/SYS':['profile','global','exe'],
-  '/usr/sap/S4H/SYS/exe':['run'],
-  '/usr/sap/S4H/SYS/exe/run':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','igswd_mt'],
+  '/usr/sap/S4H/SYS/exe':['uc','run'],   // uc → /sapmnt/S4H/exe/uc, run → uc/linuxx86_64 (심볼릭 링크)
   '/usr/sap/S4H/SYS/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
   '/usr/sap/S4H/SYS/global':['security'],
   '/usr/sap/S4H/ASCS01':['work','exe'],
@@ -23,7 +22,7 @@ const FS_AP={
   '/usr/sap/trans/cofiles':['K000123.S4H','K000124.S4H','K000125.S4H','K000126.S4H','K000127.S4H'],
   '/usr/sap/trans/log':['SLOG.log','ALOG20260507.log','ALOG20260508.log'],
   '/sapmnt':[SID],
-  '/sapmnt/S4H':['global','profile','exe'],
+  '/sapmnt/S4H':['global','profile','exe','kernel_patch'],
   '/home':['s4hadm'],
   '/home/s4hadm':['.bash_profile','.sapenv_s4happ01.sh','sap_trans_check.sh'],
   '/root':['.bash_profile','.bashrc'],
@@ -40,10 +39,19 @@ const FS_AP={
   '/usr/sap/S4H/ASCS01/exe':['msg_server','enq_server','sapstartsrv','sapcontrol'],
   '/usr/sap/hostctrl/exe':['saphostexec','saphostctrl','sapstartsrv','saposcol','sapcontrol','host_profile','hostexecstart','SAPHOSTAGENT.SAR'], '/usr/sap/hostctrl/work':['dev_saphostexec','sapstartsrv.log','dev_coll'],
   '/usr/sap/trans/tmp':[], '/usr/sap/trans/buffer':['S4H'], '/usr/sap/trans/actlog':[],
-  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':[],
+  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':['uc'], '/sapmnt/S4H/exe/uc':['linuxx86_64'],
+  // 중앙 커널 디렉터리(DIR_CT_RUN) — 인스턴스 기동 때 sapcpe 가 여기서 각 인스턴스의 exe 디렉터리로 복사한다
+  '/sapmnt/S4H/exe/uc/linuxx86_64':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','icmbnd','icmbnd.new','igswd_mt','sapuxuserchk','sapcpe','saproot.sh','SAPCAR',
+    'R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','dbhdbslib.so','libsapcrypto.so','sapmanifest.mf'],
+  // 내려받은 커널 패치 (SAP Software Download Center → SAP KERNEL 7.93 64-BIT UNICODE → Linux on x86_64)
+  '/sapmnt/S4H/kernel_patch':['SAPEXE_200-70007807.SAR','SAPEXEDB_200-70007806.SAR','SAPCAR'],
   '/sapmnt/S4H/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
   '/tmp/sapinst_instdir':[], '/tmp/hsperfdata_s4hadm':[], '/var/run':[], '/etc/sysconfig':[],
 };
+
+FS_AP['/usr/sap/S4H/SYS/exe/run']=FS_AP['/sapmnt/S4H/exe/uc/linuxx86_64'];   // 같은 배열 — 한쪽을 바꾸면 다른 쪽에도 보인다
+FS_AP['/usr/sap/S4H/SYS/exe/uc']=FS_AP['/sapmnt/S4H/exe/uc'];
+FS_AP['/usr/sap/S4H/SYS/exe/uc/linuxx86_64']=FS_AP['/sapmnt/S4H/exe/uc/linuxx86_64'];
 
 /* ───────────────────────────────────────────
    AP 서버 파일 내용
@@ -119,8 +127,8 @@ rdisp/max_wprun_time = 600`,
   '/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01':`SAPSYSTEMNAME = S4H
 SAPSYSTEM = 00
 INSTANCE_NAME = D00
-DIR_CT_RUN = /usr/sap/S4H/D00/exe
-DIR_EXECUTABLE = /usr/sap/S4H/D00/exe
+DIR_CT_RUN = $(DIR_EXE_ROOT)$(DIR_SEP)$(OS_UNICODE)$(DIR_SEP)linuxx86_64
+DIR_EXECUTABLE = $(DIR_INSTANCE)/exe
 rdisp/myname = s4happ01_S4H_00
 rdisp/mshost = s4happ01
 rdisp/msserv = sapmsS4H
@@ -563,20 +571,25 @@ saposcol: collector started, interval 10 sec
 saposcol: shared memory attached (key 0x4dbe)`,
 });
 // 인스턴스 프로파일의 기동 섹션 — sapstart 가 실행 파일을 dw.sap<SID>_<INST> 등으로 링크해 띄운다 (KBA 2525902)
+//   맨 앞의 sapcpe 줄: 기동 때 중앙 디렉터리(DIR_CT_RUN)의 커널을 인스턴스 디렉터리(DIR_EXECUTABLE)로 복사 (Note 1104735)
 FILES_AP['/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01']+=`
+#-----------------------------------------------------------------------
+# Copy SAP Executables
+#-----------------------------------------------------------------------
+Execute_00 = immediate $(DIR_CT_RUN)/sapcpe$(FT_EXE) pf=$(_PF)
 #-----------------------------------------------------------------------
 # Start ABAP system
 #-----------------------------------------------------------------------
 _DW = dw.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
-Execute_00 = local rm -f $(_DW)
-Execute_01 = local ln -s -f $(DIR_EXECUTABLE)/disp+work$(FT_EXE) $(_DW)
+Execute_01 = local rm -f $(_DW)
+Execute_02 = local ln -s -f $(DIR_EXECUTABLE)/disp+work$(FT_EXE) $(_DW)
 Start_Program_01 = local $(_DW) pf=$(_PF)
 #-----------------------------------------------------------------------
 # Start internet graphics server
 #-----------------------------------------------------------------------
 _IG = ig.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
-Execute_02 = local rm -f $(_IG)
-Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/igswd_mt$(FT_EXE) $(_IG)
+Execute_03 = local rm -f $(_IG)
+Execute_04 = local ln -s -f $(DIR_EXECUTABLE)/igswd_mt$(FT_EXE) $(_IG)
 Start_Program_02 = local $(_IG) -mode=profile pf=$(_PF)`;
 // 실제 트레이스 파일명은 dev_enq_server (ENSA2 — KBA 3196926). 예전 표기 dev_en 을 교체
 FS_AP['/usr/sap/S4H/ASCS01/work']=['dev_ms','dev_enq_server','sapstart.log'];

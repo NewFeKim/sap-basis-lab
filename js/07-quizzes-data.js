@@ -1,5 +1,5 @@
 /* ───────────────────────────────────────────
-   QUIZZES — 100개 시나리오 데이터 (단일 90 + HA 전용 10)
+   QUIZZES — 105개 시나리오 데이터 (단일 95 + HA 전용 10)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -1136,6 +1136,103 @@ const QUIZZES=[
     freeform:{description:'AP 서버의 네트워크 구성을 확인하고 DB 서버(s4hdb01)의 SQL 포트 30015 까지 연결되는지 점검하세요.',goalState:{},hint:'ip a → ip r → grep s4hdb01 /etc/hosts → ping -c 3 s4hdb01 → telnet s4hdb01 30015'},
     explain:'연결 문제는 아래 계층부터 확인합니다: 내 IP·경로(ip a, ip r) → 이름 해석(/etc/hosts, DNS) → 도달성(ping) → 포트(telnet). ping 이 돼도 포트가 닫혀 있으면 서비스는 안 되고, 반대로 ping 이 막혀 있어도 포트는 열려 있을 수 있습니다.\nSAP 은 호스트 이름으로 통신하므로 /etc/hosts 와 DNS 의 내용이 서버마다 일치하는지가 특히 중요합니다.',
   },
+  /* ═══════════════════════════════════════════
+     T. 커널 패치 — SAP 커널(ABAP) 패치 절차: 확인 → 풀기 → 정지 → 백업 → 교체 → 권한 → 기동 → 검증 (Note 19466)
+  ═══════════════════════════════════════════ */
+  {
+    id:'T001',title:'커널 패치 레벨 확인',category:'T. 커널 패치',difficulty:'초급',tab:'ap',
+    description:'패치 전에 지금 커널이 몇 번 패치인지, 내려받은 아카이브가 무엇인지 확인합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① 현재 커널의 릴리스와 패치 번호를 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'kernel release 793, patch number 100 입니다.'},
+      {instruction:'② 인스턴스가 쓰는 실행 파일별 버전을 조회하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'disp+work·gwrd·icman(SAPEXE)과 R3trans·tp(SAPEXEDB) 모두 patch 100 입니다.'},
+      {instruction:'③ 커널 디렉터리(중앙)로 이동하세요.',expect:{type:'cmd',pattern:/^(cdexe|cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?)$/},hint:'cdexe',feedback:'/usr/sap/S4H/SYS/exe/run — 실제 위치는 /sapmnt/S4H/exe/uc/linuxx86_64 (NFS) 입니다.'},
+      {instruction:'④ 커널 매니페스트에서 패치 번호를 찾으세요.',expect:{type:'cmd',pattern:/^(cat|grep\s+.+)\s+\S*sapmanifest\.mf$/},hint:'grep patch sapmanifest.mf',feedback:'kernel patch number: 100 — 디렉터리에 들어 있는 커널의 레벨입니다.'},
+      {instruction:'⑤ 내려받아 둔 패치 아카이브를 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+(-\w+\s+)?\/sapmnt\/S4H\/kernel_patch\/?$/},hint:'ls -l /sapmnt/S4H/kernel_patch',feedback:'SAPEXE_200-…SAR(DB 독립)와 SAPEXEDB_200-…SAR(DB 의존) — 이름의 200 이 패치 레벨입니다.'},
+      {instruction:'⑥ DB 의존 아카이브에 무엇이 들어 있는지 풀지 말고 목록만 보세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-t\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR$/},hint:'SAPCAR -tvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR',feedback:'R3trans, tp, dbhdbslib.so — DB 와 직접 통신하는 도구와 라이브러리입니다.'},
+    ],
+    freeform:{description:'현재 커널의 패치 레벨을 확인하고, /sapmnt/S4H/kernel_patch 의 아카이브가 어떤 레벨인지 살펴보세요.',goalState:{},hint:'disp+work -version → sapcontrol -nr 00 -function GetVersionInfo → cdexe → grep patch sapmanifest.mf → SAPCAR -tvf <SAR>'},
+    explain:'커널은 두 아카이브로 나뉩니다 — SAPEXE.SAR(DB 와 무관한 실행 파일)와 SAPEXEDB.SAR(DB 종류별 파일). 커널을 온전히 바꾸려면 둘을 같은 레벨로 함께 적용해야 합니다(Note 19466).\n패치 레벨은 100·200·300 이 SP Stack Kernel, 그 사이 번호가 핫픽스입니다. 실행 파일은 중앙 디렉터리(DIR_CT_RUN)에 두고, 인스턴스는 기동할 때 자기 디렉터리(DIR_EXECUTABLE)로 복사한 사본으로 돕니다.',
+  },
+  {
+    id:'T002',title:'커널 패치 적용 (patch 100 → 200)',category:'T. 커널 패치',difficulty:'고급',tab:'ap',
+    description:'아카이브를 임시 디렉터리에 풀고, 시스템을 내린 뒤 커널 디렉터리를 백업·교체하고 다시 기동합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① 패치를 풀 임시 디렉터리를 만드세요.',expect:{type:'cmd',pattern:/^mkdir\s+(-p\s+)?\/tmp\/k200\/?$/},hint:'mkdir /tmp/k200',feedback:'/tmp/k200 을 만들었습니다.'},
+      {instruction:'② DB 독립 아카이브(SAPEXE)를 임시 디렉터리에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXE_200-70007807\.SAR\s+-R\s+\/tmp\/k200\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXE_200-70007807.SAR -R /tmp/k200',feedback:'disp+work 등 DB 독립 파일이 풀렸습니다.'},
+      {instruction:'③ DB 의존 아카이브(SAPEXEDB)도 같은 곳에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR\s+-R\s+\/tmp\/k200\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR -R /tmp/k200',feedback:'R3trans·tp·dbhdbslib.so 가 풀렸습니다. 이제 커널 전체가 준비됐습니다.'},
+      {instruction:'④ SAP 시스템 전체를 정지하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StopSystem/i},hint:'sapcontrol -nr 00 -function StopSystem',feedback:'정지 요청이 접수되었습니다.'},
+      {instruction:'⑤ 정지가 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:false},hint:'정지가 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 정지했습니다.'},
+      {instruction:'⑥ 인스턴스 서비스(sapstartsrv)도 내리세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StopService/i},hint:'sapcontrol -nr 00 -function StopService',feedback:'sapstartsrv 가 종료되었습니다.'},
+      {instruction:'⑦ 지금의 커널 디렉터리를 통째로 백업하세요. (-p: 권한·시각 유지, -r: 디렉터리째)',expect:{type:'cmd',pattern:/^cp\s+-\w*[rRa]\w*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?\s+\/sapmnt\/S4H\/exe\/uc\/linuxx86_64_bak\/?$/},hint:'cp -pr /usr/sap/S4H/SYS/exe/run /sapmnt/S4H/exe/uc/linuxx86_64_bak',feedback:'문제가 생기면 이 백업으로 되돌릴 수 있습니다.'},
+      {instruction:'⑧ 풀어 둔 새 커널 파일을 커널 디렉터리로 복사하세요.',expect:{type:'cmd',pattern:/^cp\s+(-\w+\s+)?\/tmp\/k200\/\*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cp -p /tmp/k200/* /usr/sap/S4H/SYS/exe/run',feedback:'중앙 커널 디렉터리가 patch 200 이 되었습니다.'},
+      {instruction:'⑨ 권한 정리는 root 로 합니다. root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'⑩ 커널 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑪ saproot.sh 로 setuid 가 필요한 파일의 소유자·권한을 맞추세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'icmbnd·sapuxuserchk 가 root 소유 + s-bit 으로 바뀌었습니다.'},
+      {instruction:'⑫ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+      {instruction:'⑬ sapstartsrv 를 다시 띄우세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StartService\s+S4H/i},hint:'sapcontrol -nr 00 -function StartService S4H',feedback:'sapstartsrv 가 응답합니다.'},
+      {instruction:'⑭ SAP 시스템 전체를 기동하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StartSystem/i},hint:'sapcontrol -nr 00 -function StartSystem',feedback:'기동 요청이 접수되었습니다. 기동 때 sapcpe 가 새 커널을 인스턴스 디렉터리로 복사합니다.'},
+      {instruction:'⑮ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑯ 새 패치 레벨로 올라갔는지 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'patch number 200 — 패치가 적용되었습니다.'},
+    ],
+    freeform:{description:'/sapmnt/S4H/kernel_patch 의 SAPEXE·SAPEXEDB(patch 200)를 적용하세요.\n백업을 남기고, saproot.sh 를 실행하고, 기동 후 인스턴스가 patch 200 으로 도는 것이 목표입니다.',goalState:{'kernel.inst':200,'kernel.instDb':200,'kernel.root':true,sapOn:true},hint:'SAPCAR -xvf 두 아카이브 → StopSystem · StopService → cp -pr 로 백업 → 새 파일 복사 → root 로 ./saproot.sh S4H → StartService S4H · StartSystem → disp+work -version'},
+    explain:'절차(Note 19466): 패치를 임시 디렉터리에 푼다 → SAP 시스템과 sapstartsrv 를 내린다 → 커널 디렉터리를 백업한다 → 새 파일을 커널 디렉터리에 넣는다 → 기동한다. 기동할 때 sapcpe 가 중앙 디렉터리에서 인스턴스 디렉터리로 복사합니다(프로파일의 Execute_00 줄).\n그래서 파일을 넣은 직후에는 중앙 디렉터리만 patch 200 이고, 재기동해야 인스턴스가 새 커널로 돕니다. DB 는 내릴 필요가 없습니다.\nsaproot.sh 를 빠뜨리면 어떻게 되는지는 T005 에서 다룹니다.',
+  },
+  {
+    id:'T003',title:'한쪽만 적용된 커널 바로잡기',category:'T. 커널 패치',difficulty:'중급',tab:'ap',
+    description:'SAPEXE 만 적용하고 SAPEXEDB 를 빠뜨린 상태입니다. 버전 정보에서 불일치를 찾아 바로잡습니다.',
+    initialState:{sapOn:true,dbOn:true,kernel:{central:{exe:200,db:100},inst:{exe:200,db:100},root:true,sux:true}},
+    steps:[
+      {instruction:'① 실행 파일별 버전을 조회해 레벨이 다른 파일을 찾으세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'disp+work 는 patch 200 인데 R3trans·tp 는 patch 100 — DB 의존 부분(SAPEXEDB)이 빠졌습니다.'},
+      {instruction:'② 빠진 DB 의존 아카이브를 커널 디렉터리에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR\s+-R\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR -R /usr/sap/S4H/SYS/exe/run',feedback:'중앙 디렉터리는 맞춰졌습니다. 실행 중인 인스턴스는 아직 옛 사본을 쓰고 있습니다.'},
+      {instruction:'③ 인스턴스를 정지하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Stop$/i},hint:'sapcontrol -nr 00 -function Stop',feedback:'정지 요청이 접수되었습니다.'},
+      {instruction:'④ 정지가 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:false},hint:'정지가 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 정지했습니다.'},
+      {instruction:'⑤ 인스턴스를 기동하세요. (sapcpe 가 새 파일을 복사합니다)',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 요청이 접수되었습니다.'},
+      {instruction:'⑥ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑦ 모든 파일이 같은 레벨인지 다시 확인하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'R3trans·tp 도 patch 200 — 커널이 일관된 상태가 되었습니다.'},
+    ],
+    freeform:{description:'커널이 한쪽(SAPEXE)만 patch 200 입니다. 빠진 SAPEXEDB 를 적용하고 재기동해 모든 실행 파일을 같은 레벨로 맞추세요.',goalState:{'kernel.consistent':true,'kernel.instDb':200,sapOn:true},hint:'GetVersionInfo 로 확인 → SAPCAR -xvf SAPEXEDB…SAR -R /usr/sap/S4H/SYS/exe/run → Stop → Start → GetVersionInfo'},
+    explain:'SAPEXE 와 SAPEXEDB 는 한 벌입니다. 다운로드 화면에서도 "#DATABASE INDEPENDENT" 와 DB 별 디렉터리에 따로 있어 한쪽을 빠뜨리기 쉽습니다(Note 19466: 두 디렉터리 모두에서 받아야 커널 전체가 갱신된다).\n중앙 디렉터리는 시스템이 돌고 있어도 바꿀 수 있습니다 — 실행 중인 프로세스는 인스턴스 디렉터리의 사본을 쓰기 때문입니다. 대신 재기동 전에는 다른 애플리케이션 서버를 새로 띄우면 안 됩니다(Note 2350788).',
+  },
+  {
+    id:'T004',title:'실패한 커널 패치 롤백',category:'T. 커널 패치',difficulty:'고급',tab:'ap',
+    description:'압축 해제가 중간에 끊겨 커널 디렉터리가 깨졌고 인스턴스가 뜨지 않습니다. 백업으로 되돌립니다.',
+    initialState:{sapOn:false,dbOn:true,kernel:{backup:true,central:{exe:'partial',db:100},root:false}},
+    steps:[
+      {instruction:'① 인스턴스를 기동해 보세요. (실패할 것입니다)',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 실패 — 커널 실행 파일이 온전하지 않습니다.'},
+      {instruction:'② 패치 전에 남겨 둔 백업이 있는지 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+(-\w+\s+)?\/sapmnt\/S4H\/exe\/uc\/?$/},hint:'ls /sapmnt/S4H/exe/uc',feedback:'linuxx86_64_bak — 패치 전 커널의 백업입니다.'},
+      {instruction:'③ 깨진 커널 디렉터리의 내용을 비우세요.',expect:{type:'cmd',pattern:/^rm\s+-\w*r\w*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/\*$/},hint:'rm -rf /usr/sap/S4H/SYS/exe/run/*',feedback:'커널 디렉터리를 비웠습니다.'},
+      {instruction:'④ 백업의 파일을 커널 디렉터리로 되돌리세요.',expect:{type:'cmd',pattern:/^cp\s+(-\w+\s+)?\/sapmnt\/S4H\/exe\/uc\/linuxx86_64_bak\/\*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cp -p /sapmnt/S4H/exe/uc/linuxx86_64_bak/* /usr/sap/S4H/SYS/exe/run',feedback:'패치 전 커널(patch 100)로 되돌렸습니다.'},
+      {instruction:'⑤ 커널 파일을 바꿨으니 권한을 다시 맞춥니다. root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'⑥ 커널 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑦ saproot.sh 를 실행하세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'소유자·권한을 다시 맞췄습니다.'},
+      {instruction:'⑧ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+      {instruction:'⑨ 인스턴스를 다시 기동하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 요청이 접수되었습니다.'},
+      {instruction:'⑩ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑪ 어느 패치 레벨로 돌아왔는지 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'patch number 100 — 패치 전 상태로 복구되었습니다.'},
+    ],
+    freeform:{description:'커널 디렉터리가 깨져 D00 이 기동하지 않습니다. /sapmnt/S4H/exe/uc/linuxx86_64_bak 백업으로 되돌리고 인스턴스를 기동하세요.',goalState:{sapOn:true,'kernel.inst':100,'kernel.instDb':100},hint:'rm -rf /usr/sap/S4H/SYS/exe/run/* → cp -p …/linuxx86_64_bak/* /usr/sap/S4H/SYS/exe/run → root 로 ./saproot.sh S4H → sapcontrol -nr 00 -function Start'},
+    explain:'백업이 없으면 롤백도 없습니다. 그래서 절차에 "커널 디렉터리 백업"이 들어 있습니다(Note 19466: 새 패치에 문제가 생기면 언제든 옛 커널로 돌아갈 수 있도록).\n되돌릴 때도 순서는 같습니다 — 커널 디렉터리를 바꾼다 → 권한을 맞춘다 → 기동한다. 기동할 때 sapcpe 가 인스턴스 디렉터리를 다시 맞춥니다.\n(시뮬레이터: "압축 해제가 끊긴 커널"의 증상은 교육용으로 구성한 것입니다.)',
+  },
+  {
+    id:'T005',title:'saproot.sh 를 빠뜨린 패치 — sapuxuserchk 권한 복구',category:'T. 커널 패치',difficulty:'중급',tab:'ap',
+    description:'커널 디렉터리에 saproot.sh 를 실행하지 않고 기동해, 인스턴스의 sapuxuserchk 가 root 소유·s-bit 을 잃었습니다.',
+    initialState:{sapOn:true,dbOn:true,kernel:{central:{exe:200,db:200},inst:{exe:200,db:200},root:false,sux:false}},
+    steps:[
+      {instruction:'① 인스턴스 디렉터리의 sapuxuserchk 권한을 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+-\w*l\w*\s+\/usr\/sap\/S4H\/D00\/exe\/sapuxuserchk$/},hint:'ls -l /usr/sap/S4H/D00/exe/sapuxuserchk',feedback:'-rwxr-xr-x s4hadm sapsys — root 소유도 s-bit 도 아닙니다.'},
+      {instruction:'② root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'③ 인스턴스의 실행 파일 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+\/usr\/sap\/S4H\/D00\/exe\/?$/},hint:'cd /usr/sap/S4H/D00/exe',feedback:'D00 의 exe 디렉터리입니다.'},
+      {instruction:'④ 소유자를 root, 그룹을 sapsys 로 바꾸세요.',expect:{type:'cmd',pattern:/^chown\s+root:sapsys\s+sapuxuserchk$/},hint:'chown root:sapsys sapuxuserchk',feedback:'소유자가 root 가 되었습니다.'},
+      {instruction:'⑤ s-bit 을 켜고 그 밖의 사용자 권한을 없애세요.',expect:{type:'cmd',pattern:/^chmod\s+(u\+s,o-rwx|4750)\s+sapuxuserchk$/},hint:'chmod u+s,o-rwx sapuxuserchk',feedback:'s-bit 이 설정되었습니다.'},
+      {instruction:'⑥ 권한이 바뀌었는지 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+-\w*l\w*\s+(\/usr\/sap\/S4H\/D00\/exe\/)?sapuxuserchk$/},hint:'ls -l sapuxuserchk',feedback:'-rwsr-x--- root sapsys — 정상입니다.'},
+      {instruction:'⑦ 원인도 없앱니다. 커널 디렉터리(중앙)로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑧ 빠뜨렸던 saproot.sh 를 실행하세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'중앙 디렉터리의 파일도 root 소유 + s-bit 이 되었습니다. 다음 기동 때 sapcpe 가 덮어쓰지 않습니다.'},
+      {instruction:'⑨ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+    ],
+    freeform:{description:'/usr/sap/S4H/D00/exe/sapuxuserchk 가 s4hadm 소유에 s-bit 이 없습니다. root 소유 + s-bit(-rwsr-x---)으로 되돌리고,\n커널 디렉터리에도 saproot.sh 를 실행해 다시 덮어써지지 않게 하세요.',goalState:{'kernel.sux':true,'kernel.root':true},hint:'su - root → cd /usr/sap/S4H/D00/exe → chown root:sapsys sapuxuserchk → chmod u+s,o-rwx sapuxuserchk → cd /usr/sap/S4H/SYS/exe/run → ./saproot.sh S4H'},
+    explain:'sapuxuserchk 는 sapstartsrv 가 OS 사용자·비밀번호를 검사할 때 쓰는 도구라 root 소유 + s-bit 이어야 합니다. SAPEXE 전체를 교체하는 커널 패치에서는 sapcpe 가 새 sapuxuserchk 로 덮어쓰면서 이 설정이 사라질 수 있고, sapcpe 는 s-bit 을 스스로 설정하지 못합니다(Note 927637). 조치가 위의 chown root:sapsys → chmod u+s,o-rwx 입니다.\n그대로 두면 사용자·비밀번호 인증이 필요한 sapcontrol 호출이 "Invalid Credentials" 로 실패합니다.\n커널 디렉터리에 saproot.sh 를 적용해 두면 원본이 root 소유가 되어 sapcpe 가 그 파일을 건너뜁니다(work/sapcpe.log 의 WARNING — KBA 3844459). (시뮬레이터: 두 문서를 이어 붙여 구성한 동작입니다.)',
+  },
 ];
 
 /* ───────────────────────────────────────────
@@ -1160,5 +1257,6 @@ const QUIZ_CAT_EXPLAIN={
   'P. 종합 시나리오':'실무 점검은 한 명령으로 끝나지 않습니다. 인스턴스 상태 → 프로세스 → 로그 → OS 자원 → DB 순으로 범위를 넓혀 가며, 정상일 때의 모습을 알고 있어야 이상을 알아볼 수 있습니다.',
   'Q. HA 이중화':'HANA System Replication 에서 Secondary 는 로그를 받아 재생만 하며(읽기 허용 구성이 아니면) SQL 접속을 받지 않습니다.\n장애 시 Secondary 에서 테이크오버하고, 복구된 옛 Primary 는 sr_register 로 Secondary 로 다시 등록합니다.',
   'S. Host Agent/OS 점검':'SAP 은 OS 위에서 돌아가므로 Host Agent·파일시스템·커널 파라미터·네트워크 같은 기반이 어긋나면 SAP 쪽 증상으로 나타납니다. 평소의 정상값을 알아 두는 것이 점검의 시작입니다.',
+  'T. 커널 패치':'커널 패치는 확인 → 풀기 → 정지 → 백업 → 교체 → 권한 → 기동 → 검증 순서입니다(Note 19466). SAPEXE 와 SAPEXEDB 를 같은 레벨로 함께 적용하고, 백업을 남겨 언제든 되돌릴 수 있게 합니다.',
   'R. 장애 대응':'장애 대응은 증상 확인 → 범위 좁히기(SAP 인가, DB 인가, OS 인가) → 원인 제거 → 복구 확인 순서로 진행합니다. 트레이스에서 시각과 프로세스 번호를 맞춰 보는 것이 핵심입니다.',
 };
