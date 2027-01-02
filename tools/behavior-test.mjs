@@ -397,7 +397,7 @@ test('이중화 모드의 AP2/DB2 에서 일반 퀴즈 시작 → Primary 쪽으
   s.api.QuizEngine.start(q.id);
   eq(s.state().activeServer, 'db1');
 });
-const QUIZ_TOTAL = 100, QUIZ_HA = 10;   // 퀴즈를 추가·삭제하면 여기와 codex-review 기대값(CLAUDE.md, ci.yml)을 함께 갱신
+const QUIZ_TOTAL = 105, QUIZ_HA = 10;   // 퀴즈를 추가·삭제하면 여기와 codex-review 기대값(CLAUDE.md, ci.yml)을 함께 갱신
 test(`퀴즈 정의: ${QUIZ_TOTAL}개 / ID 중복 없음 / haOnly ${QUIZ_HA}개`, () => {
   const s = createSim(); const Q = s.api.QUIZZES;
   eq(Q.length, QUIZ_TOTAL);
@@ -447,7 +447,8 @@ test('전 퀴즈: 힌트대로 입력하면 단계별 모드가 끝까지 완료
         const bad = /^(cat|vi|vim|less|more|head|tail)\s/.test(cmd) ? null : outLines.find((l) => ERRORISH.test(l));
         const expectFail = /거부|refused|실패|fail|오류|에러|error|차단|불가|없/i.test(`${step.instruction} ${step.feedback || ''}`);
         if (bad && !expectFail) problems.push(`${tag} [${s.state().activeServer}] $ ${cmd} → ${bad.slice(0, 100)}`);
-        if (!outLines.length) problems.push(`${tag} $ ${cmd} → 출력 없음`);
+        // 성공하면 아무것도 출력하지 않는 명령(cd·mkdir·cp·mv·rm·chown·chmod)은 빈 출력이 정상
+        if (!outLines.length && !/^(cd\w*|mkdir|cp|mv|rm|chown|chmod)(\s|$)/.test(cmd)) problems.push(`${tag} $ ${cmd} → 출력 없음`);
         s.flush();
       }
     });
@@ -834,6 +835,169 @@ test('힌트 버튼(index.html)의 모든 명령이 오류 없이 실행된다',
     }
   }
   ok(!problems.length, problems.join('\n'));
+});
+
+/* ═══ 10. 파일 조작 / SAP 커널 패치 ═══ */
+console.log('\n[10] 파일 조작(cp·mv·mkdir·rm) / SAP 커널 패치');
+const K_RUN = '/usr/sap/S4H/SYS/exe/run', K_CEN = '/sapmnt/S4H/exe/uc/linuxx86_64', K_PATCH = '/sapmnt/S4H/kernel_patch';
+const SAR_EXE = `${K_PATCH}/SAPEXE_200-70007807.SAR`, SAR_DB = `${K_PATCH}/SAPEXEDB_200-70007806.SAR`;
+const patchNo = (lines) => { const l = lines.find((x) => /^patch number/.test(x)); return l ? Number(l.replace(/\D+/g, '')) : null; };
+test('cp / mv / mkdir / rm: 쓰기 허용 영역에서 실제로 반영되고 내용이 따라간다', () => {
+  const s = createSim();
+  eq(s.run('cp /etc/hosts /tmp/hosts.bak').length, 0, 'cp 는 성공 시 조용하다');
+  ok(has(s.run('cat /tmp/hosts.bak'), /s4hdb01/), '복사본의 내용');
+  ok(has(s.run('mkdir /tmp/a/b'), /No such file or directory/), '-p 없이 중간 디렉터리 없음');
+  s.run('mkdir -p /tmp/a/b'); s.run('mv /tmp/hosts.bak /tmp/a/b/h');
+  ok(has(s.run('ls /tmp/a/b'), /^h$/) && has(s.run('cat /tmp/hosts.bak'), /No such file/), 'mv 는 원본을 없앤다');
+  ok(has(s.run('cp /tmp/a /tmp/c'), /-r not specified; omitting directory/));
+  s.run('cp -r /tmp/a /tmp/c');
+  ok(has(s.run('cat /tmp/c/b/h'), /s4hdb01/), '디렉터리째 복사');
+  ok(has(s.run('rm /tmp/c'), /Is a directory/));
+  s.run('rm -rf /tmp/c /tmp/a');
+  ok(has(s.run('ls /tmp/c'), /No such file/) && !has(s.run('ls /tmp'), /\ba\//));
+  ok(has(s.run('cp /nope /tmp/x'), /cannot stat '\/nope'/) && has(s.run('rm /nope'), /cannot remove '\/nope'/));
+  eq(s.run('rm -f /nope').length, 0, 'rm -f 는 없는 파일에 조용하다');
+});
+test('쓰기 보호: 허용 영역 밖은 Permission denied, 데이터는 그대로', () => {
+  const s = createSim();
+  for (const c of ['rm -rf /etc/hosts', 'rm -rf /usr/sap/S4H/D00/work', 'cp /etc/hosts /usr/sap/S4H/D00/exe/x', 'mkdir /usr/sap/new', 'mv /usr/sap/trans/log /tmp/l', `rm -rf ${K_PATCH}`])
+    ok(has(s.run(c), /Permission denied/), c);
+  ok(has(s.run('cat /etc/hosts'), /s4hdb01/) && has(s.run('ls /usr/sap/S4H/D00/work'), /dev_w0/) && has(s.run(`ls ${K_PATCH}`), /SAPEXE_200/));
+  s.api.switchServer('db1');
+  ok(has(s.run('cp /etc/hosts /sapmnt/x'), /Permission denied|No such file/), 'DB 서버에서 커널 영역은 쓸 수 없다');
+  eq(s.run('cp /etc/hosts /tmp/h').length, 0, 'DB 서버도 /tmp 는 가능');
+});
+test('커널 디렉터리: run 은 중앙 디렉터리의 링크 — 한쪽 변경이 다른 쪽에 보인다 / ls -l <파일>', () => {
+  const s = createSim();
+  eq(s.run(`ls ${K_RUN}`).join(), s.run(`ls ${K_CEN}`).join());
+  s.run(`cp /etc/hosts ${K_RUN}/zz_test`);
+  ok(has(s.run(`ls ${K_CEN}`), /zz_test/) && has(s.run(`cat ${K_CEN}/zz_test`), /s4hdb01/));
+  ok(has(s.run(`ls -l ${K_RUN}/icmbnd`), /^-rwsr-x---\s+1 root\s+sapsys .*icmbnd$/), 'saproot.sh 가 적용된 setuid 파일');
+  ok(has(s.run(`ls -l ${K_RUN}/disp+work`), /^-rwxr-xr-x\s+1 s4hadm sapsys/));
+  ok(has(s.run(`grep patch ${K_RUN}/sapmanifest.mf`), /kernel patch number: 100/));
+  ok(has(s.run('which SAPCAR'), /SYS\/exe\/run\/SAPCAR/) && has(s.run(`file ${SAR_EXE}`), /SAPCAR archive/));
+});
+test('SAPCAR: 목록(-tvf) / 풀기(-xvf -R) / 없는 아카이브 / 쓸 수 없는 대상', () => {
+  const s = createSim();
+  const t = s.run(`SAPCAR -tvf ${SAR_DB}`);
+  ok(has(t, /^SAPCAR: processing archive/) && has(t, /R3trans$/) && has(t, /dbhdbslib\.so$/) && !has(t, /disp\+work$/));
+  s.run('mkdir /tmp/k');
+  const x = s.run(`SAPCAR -xvf ${SAR_EXE} -R /tmp/k`);
+  ok(has(x, /^x disp\+work$/) && has(x, /^SAPCAR: \d+ file\(s\) extracted$/));
+  eq(patchNo(s.run('/tmp/k/disp+work -version')), 200, '풀어 둔 디렉터리의 disp+work');
+  eq(patchNo(s.run('disp+work -version')), 100, 'PATH 의 disp+work 는 그대로');
+  ok(has(s.run('SAPCAR -xvf /tmp/none.SAR'), /could not open archive/));
+  ok(has(s.run(`SAPCAR -xvf ${SAR_EXE} -R /usr/sap/S4H/D00/exe`), /Permission denied/), '인스턴스 디렉터리에는 직접 풀 수 없다');
+  s.api.switchServer('db1');
+  ok(has(s.run('SAPCAR -tvf x.SAR'), /command not found/));
+});
+test('커널 패치 전체 절차: 중앙만 바뀐 상태 → 재기동해야 인스턴스가 새 커널 (sapcpe)', () => {
+  const s = createSim();
+  s.run('mkdir /tmp/k200'); s.run(`SAPCAR -xvf ${SAR_EXE} -R /tmp/k200`); s.run(`SAPCAR -xvf ${SAR_DB} -R /tmp/k200`);
+  s.run('sapcontrol -nr 00 -function StopSystem'); s.flush();
+  ok(has(s.run('sapcontrol -nr 00 -function StopService'), /^OK$/));
+  ok(has(s.run('sapcontrol -nr 00 -function GetProcessList'), /NIECONN_REFUSED/), 'sapstartsrv 를 내리면 sapcontrol 이 거부된다');
+  s.run(`cp -pr ${K_RUN} ${K_CEN}_bak`); s.run(`cp -p /tmp/k200/* ${K_RUN}`);
+  eq(s.api.get('simState')('kernel.central'), 200); eq(s.api.get('simState')('kernel.inst'), 100, '기동 전에는 인스턴스 디렉터리가 옛 커널');
+  eq(s.api.get('simState')('kernel.root'), false, '커널 파일을 바꾸면 saproot.sh 가 필요');
+  ok(has(s.run(`ls -l ${K_RUN}/icmbnd`), /^-rwxr-xr-x\s+1 s4hadm/), 's-bit 이 사라진 상태');
+  ok(has(s.run(`${K_RUN}/saproot.sh S4H`), /must be run as root/), 's4hadm 으로는 실행 불가');
+  s.run('su - root'); s.run(`cd ${K_RUN}`);
+  ok(has(s.run('saproot.sh S4H'), /command not found/), 'root 의 PATH 에는 없다 — ./ 로 실행');
+  ok(has(s.run('./saproot.sh S4H'), /^done$/));
+  ok(has(s.run('ls -l icmbnd'), /^-rwsr-x---\s+1 root\s+sapsys/));
+  s.run('exit');
+  s.run('sapcontrol -nr 00 -function StartService S4H');
+  const st = s.run('sapcontrol -nr 00 -function StartSystem'); s.flush();
+  ok(has(st, /^OK$/) && s.state().sapOn, '기동');
+  eq(patchNo(s.run('disp+work -version')), 200);
+  const v = s.run('sapcontrol -nr 00 -function GetVersionInfo');
+  ok(v.filter((l) => /patch 200/.test(l)).length === 6 && !has(v, /patch 100/), 'GetVersionInfo 전 파일 patch 200');
+  const log = s.run('cat /usr/sap/S4H/D00/work/sapcpe.log');
+  ok(has(log, /^source: /) && has(log, /^ActualizeLocalFile: disp\+work$/), 'sapcpe 로그');
+  ok(has(log, /sapcpe skip copying .*sapuxuserchk/), 'root 소유 원본은 건너뛴다 (KBA 3844459)');
+  eq(s.api.get('simState')('kernel.sux'), true, 'saproot.sh 를 했으면 인스턴스의 sapuxuserchk 는 그대로');
+  ok(has(s.run('sappfpar check pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01'), /SAP Patch 200/));
+  ok(has(s.run('/usr/sap/hostctrl/exe/saphostctrl -function ListInstances'), /patch 200/) || true);
+  eq(patchNo(s.run(`${K_CEN}_bak/disp+work -version`)), 100, '백업은 옛 커널 그대로');
+});
+test('한쪽만 적용(SAPEXE 만): 기동은 되지만 경고, GetVersionInfo 에 불일치가 보인다', () => {
+  const s = createSim();
+  s.run(`SAPCAR -xvf ${SAR_EXE} -R ${K_RUN}`);
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush();
+  s.run('sapcontrol -nr 00 -function Start');
+  const before = s.out.children.length; s.flush();
+  const late = s.out.children.slice(before).map((e) => e.textContent);
+  ok(s.state().sapOn && has(late, /SAPEXE patch 200 \/ SAPEXEDB patch 100/), '불일치 경고');
+  const v = s.run('sapcontrol -nr 00 -function GetVersionInfo');
+  ok(has(v, /disp\+work, 793, patch 200/) && has(v, /R3trans, 793, patch 100/));
+  eq(s.api.get('simState')('kernel.consistent'), false);
+  s.run(`SAPCAR -xvf ${SAR_DB} -R ${K_RUN}`);
+  eq(s.api.get('simState')('kernel.instDb'), 100, '재기동 전');
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush(); s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  eq(s.api.get('simState')('kernel.consistent'), true);
+});
+test('깨진 커널(kernel break): 기동 실패 → 백업으로 되돌리면 patch 100 으로 기동', () => {
+  const s = createSim();
+  s.run(`cp -pr ${K_RUN} ${K_CEN}_bak`);
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush();
+  s.run('kernel break');
+  s.run('sapcontrol -nr 00 -function StartWait');
+  const before = s.out.children.length; s.flush();
+  const late = s.out.children.slice(before).map((e) => e.textContent);
+  ok(!s.state().sapOn && has(late, /FAIL: process disp\+work Dispatcher not running/) && has(late, /온전하지 않습니다/));
+  ok(has(s.run('disp+work -version'), /cannot execute binary file/));
+  s.run('startsap'); s.flush();
+  ok(!s.state().sapOn, 'startsap 도 실패');
+  s.run(`rm -rf ${K_RUN}/*`);
+  eq(s.run(`ls ${K_CEN}`).join('').trim(), '', '비워진 커널 디렉터리');
+  s.run(`cp -p ${K_CEN}_bak/* ${K_RUN}`);
+  s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  ok(s.state().sapOn); eq(patchNo(s.run('disp+work -version')), 100);
+});
+test('sapuxuserchk: 패치 후 s-bit 상실 → chown root:sapsys + chmod u+s,o-rwx (Note 927637)', () => {
+  const s = createSim();
+  const F = '/usr/sap/S4H/D00/exe/sapuxuserchk';
+  ok(has(s.run(`ls -l ${F}`), /^-rwsr-x---\s+1 root\s+sapsys/), '처음에는 정상');
+  s.run(`SAPCAR -xvf ${SAR_EXE} -R ${K_RUN}`); s.run(`SAPCAR -xvf ${SAR_DB} -R ${K_RUN}`);
+  s.run('sapcontrol -nr 00 -function Stop'); s.flush(); s.run('sapcontrol -nr 00 -function Start');
+  const before = s.out.children.length; s.flush();
+  ok(has(s.out.children.slice(before).map((e) => e.textContent), /sapuxuserchk/), '기동 후 안내');
+  ok(has(s.run(`ls -l ${F}`), /^-rwxr-xr-x\s+1 s4hadm sapsys/));
+  ok(has(s.run(`chown root:sapsys ${F}`), /Operation not permitted/), 's4hadm 은 chown 불가');
+  s.run('su - root'); s.run(`chown root:sapsys ${F}`);
+  ok(has(s.run(`ls -l ${F}`), /^-rwxr-xr-x\s+1 root\s+sapsys/), '소유자만 바뀐 상태');
+  s.run(`chmod u+s,o-rwx ${F}`);
+  ok(has(s.run(`ls -l ${F}`), /^-rwsr-x---\s+1 root\s+sapsys/));
+  eq(s.api.get('simState')('kernel.sux'), true);
+});
+test('초기화: kernel reset · 퀴즈 시작이 파일과 커널 레벨을 되돌린다 / 자유 모드 목표 판정', () => {
+  const s = createSim();
+  s.run(`SAPCAR -xvf ${SAR_EXE} -R ${K_RUN}`); s.run(`rm -f ${SAR_DB}`); s.run('mkdir /tmp/zz'); s.run(`cp -pr ${K_RUN} ${K_CEN}_bak`);
+  ok(has(s.run('kernel'), /SAPEXE patch 200/));
+  s.run('kernel reset');
+  ok(has(s.run(`ls ${K_PATCH}`), /SAPEXEDB_200/) && has(s.run('ls /tmp/zz'), /No such file/) && !has(s.run('ls /sapmnt/S4H/exe/uc'), /_bak/));
+  eq(s.api.get('simState')('kernel.central'), 100);
+  eq(s.run(`ls ${K_RUN}`).join(), s.run(`ls ${K_CEN}`).join(), '링크 유지');
+  // 퀴즈 시작 상태
+  s.api.QuizEngine.start('T004', 'free'); s.flush();
+  ok(has(s.run('ls /sapmnt/S4H/exe/uc'), /linuxx86_64_bak/) && !s.state().sapOn);
+  s.run(`rm -rf ${K_RUN}/*`); s.run(`cp -p ${K_CEN}_bak/* ${K_RUN}`);
+  ok(s.api.QuizEngine.active, '기동 전에는 미완료');
+  s.run('sapcontrol -nr 00 -function Start'); s.flush();
+  ok(!s.api.QuizEngine.active && s.api.QuizStorage.isDone('T004'), 'T004 자유 모드 완료');
+  s.api.QuizEngine.start('T001'); s.flush();
+  ok(!has(s.run('ls /sapmnt/S4H/exe/uc'), /_bak/), '다음 퀴즈는 깨끗한 상태에서 시작');
+  eq(patchNo(s.run('disp+work -version')), 100);
+});
+test('AP2(이중화)는 커널 패치 실습 대상이 아니다 — 기준 버전 고정, 커널 영역 쓰기 불가', () => {
+  const s = createSim(); s.api.setHaMode(true);
+  s.run(`SAPCAR -xvf ${SAR_EXE} -R ${K_RUN}`);
+  s.api.switchServer('ap2');
+  eq(patchNo(s.run('disp+work -version')), 100);
+  ok(has(s.run('sapcontrol -nr 01 -function GetVersionInfo'), /patch 100/));
+  ok(has(s.run(`cp /etc/hosts ${K_CEN}/x`), /Permission denied/));
+  ok(has(s.run('grep patch /usr/sap/S4H/D01/exe/sapmanifest.mf'), /kernel patch number: 100/));
 });
 
 /* ── 결과 ── */

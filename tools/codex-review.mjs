@@ -4,7 +4,7 @@ import vm from 'node:vm';
 
 // 인자 검증 — 과거에는 `--help` 같은 값을 루트 경로로 받아들여 그 이름의 폴더(.ai-collab 포함)를 만들어 버렸다
 const cliArgs = process.argv.slice(2);
-const USAGE = 'usage: node tools/codex-review.mjs [root] [indexPath=index.html] [expectedQuizCount=100]';
+const USAGE = 'usage: node tools/codex-review.mjs [root] [indexPath=index.html] [expectedQuizCount=105]';
 if (cliArgs.some((arg) => arg.startsWith('-'))) {
   console.log(USAGE);
   process.exit(cliArgs.some((arg) => arg === '-h' || arg === '--help') ? 0 : 2);
@@ -15,7 +15,7 @@ if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
   process.exit(2);
 }
 const indexPath = cliArgs[1] || 'index.html';
-const expectedQuizCount = Number(cliArgs[2] || 100);
+const expectedQuizCount = Number(cliArgs[2] || 105);
 if (!Number.isInteger(expectedQuizCount) || expectedQuizCount <= 0) {
   console.error(`ERROR: expectedQuizCount must be a positive integer: ${cliArgs[2]}\n${USAGE}`);
   process.exit(2);

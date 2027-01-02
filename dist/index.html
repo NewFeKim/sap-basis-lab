@@ -250,6 +250,8 @@ body{
     <button type="button" onclick="rc('ipcs -m')">ipcs -m</button>
     <button type="button" onclick="rc('ulimit -a')">ulimit -a</button>
     <button type="button" onclick="rc('ps -ef | grep dw.sap | awk \'{print $2}\'')">ps|awk PID</button>
+    <button type="button" onclick="rc('ls -l /sapmnt/S4H/kernel_patch')">커널 패치 파일</button>
+    <button type="button" onclick="rc('kernel status')">kernel(패치 실습 상태)</button>
     <button type="button" onclick="rc('fault list')">fault(장애 주입)</button>
     <button type="button" onclick="rc('help')">help</button>
   </div>
@@ -447,6 +449,22 @@ let hdbuserStore={
   'DBACOCKPIT':{env:`${DB_HOST}:30015`, user:'SAPDBCTRL'},
 };
 
+
+/* ── SAP 커널 패치 실습 (AP1) ─────────────────
+   커널 디렉터리별 패치 레벨: exe = DB 독립 부분(SAPEXE.SAR — disp+work·sapstartsrv·gwrd·icman…),
+                              db  = DB 의존 부분(SAPEXEDB.SAR — R3trans·tp·dbhdbslib.so…)
+   값: 숫자(패치 레벨) | 'partial'(압축 해제가 중간에 끊긴 상태) | null(파일 없음)
+   중앙 디렉터리(KDIR_CENTRAL, NFS)에 패치를 풀고 → 인스턴스 기동 때 sapcpe 가 인스턴스 디렉터리(KDIR_INST)로 복사한다. */
+const KP_OLD=100, KP_NEW=200;
+const KDIR_CENTRAL='/sapmnt/S4H/exe/uc/linuxx86_64';   // DIR_CT_RUN
+const KDIR_RUN='/usr/sap/S4H/SYS/exe/run';             // → KDIR_CENTRAL 심볼릭 링크
+const KDIR_UC='/usr/sap/S4H/SYS/exe/uc/linuxx86_64';   // 같은 곳을 가리키는 또 하나의 경로 (SYS/exe/uc → /sapmnt/S4H/exe/uc)
+const KDIR_INST='/usr/sap/S4H/D00/exe';                // DIR_EXECUTABLE (sapcpe 가 채우는 로컬 사본)
+const KDIR_PATCH='/sapmnt/S4H/kernel_patch';           // 내려받은 패치 아카이브
+let kdirs={[KDIR_CENTRAL]:{exe:KP_OLD,db:KP_OLD},[KDIR_INST]:{exe:KP_OLD,db:KP_OLD}};
+let kRootDone=true;   // 중앙 디렉터리에 saproot.sh 가 적용돼 있는가 (커널 파일을 바꾸면 false)
+// 인스턴스 디렉터리의 sapuxuserchk 소유자(root)·s-bit — sapcpe 가 새 커널을 복사하면 둘 다 사라진다 (Note 927637)
+let kSux={own:true,suid:true};
 /* ───────────────────────────────────────────
    AP 서버 가상 파일시스템
 ─────────────────────────────────────────── */
@@ -457,11 +475,10 @@ const FS_AP={
   '/usr/sap/S4H':['D00','SYS','ASCS01'],
   '/usr/sap/S4H/D00':['work','exe','log','data'],
   '/usr/sap/S4H/D00/work':['dev_w0','dev_w1','dev_w2','dev_w3','dev_disp','dev_icm','dev_ms','dev_rfc','stderr','stdout','sapstart.log'],
-  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'],
+  '/usr/sap/S4H/D00/exe':['disp+work','icman','gwrd','igswd_mt','sapstartsrv','sapcontrol','sapuxuserchk','sapcpe','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','dbhdbslib.so','sapmanifest.mf'],
   '/usr/sap/S4H/D00/log':['SLOG00'],   // ABAP 시스템 로그(바이너리) — 내용은 sapcontrol ABAPReadSyslog / SM21 로 본다
   '/usr/sap/S4H/SYS':['profile','global','exe'],
-  '/usr/sap/S4H/SYS/exe':['run'],
-  '/usr/sap/S4H/SYS/exe/run':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','igswd_mt'],
+  '/usr/sap/S4H/SYS/exe':['uc','run'],   // uc → /sapmnt/S4H/exe/uc, run → uc/linuxx86_64 (심볼릭 링크)
   '/usr/sap/S4H/SYS/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
   '/usr/sap/S4H/SYS/global':['security'],
   '/usr/sap/S4H/ASCS01':['work','exe'],
@@ -472,7 +489,7 @@ const FS_AP={
   '/usr/sap/trans/cofiles':['K000123.S4H','K000124.S4H','K000125.S4H','K000126.S4H','K000127.S4H'],
   '/usr/sap/trans/log':['SLOG.log','ALOG20260507.log','ALOG20260508.log'],
   '/sapmnt':[SID],
-  '/sapmnt/S4H':['global','profile','exe'],
+  '/sapmnt/S4H':['global','profile','exe','kernel_patch'],
   '/home':['s4hadm'],
   '/home/s4hadm':['.bash_profile','.sapenv_s4happ01.sh','sap_trans_check.sh'],
   '/root':['.bash_profile','.bashrc'],
@@ -489,10 +506,19 @@ const FS_AP={
   '/usr/sap/S4H/ASCS01/exe':['msg_server','enq_server','sapstartsrv','sapcontrol'],
   '/usr/sap/hostctrl/exe':['saphostexec','saphostctrl','sapstartsrv','saposcol','sapcontrol','host_profile','hostexecstart','SAPHOSTAGENT.SAR'], '/usr/sap/hostctrl/work':['dev_saphostexec','sapstartsrv.log','dev_coll'],
   '/usr/sap/trans/tmp':[], '/usr/sap/trans/buffer':['S4H'], '/usr/sap/trans/actlog':[],
-  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':[],
+  '/sapmnt/S4H/global':[], '/sapmnt/S4H/exe':['uc'], '/sapmnt/S4H/exe/uc':['linuxx86_64'],
+  // 중앙 커널 디렉터리(DIR_CT_RUN) — 인스턴스 기동 때 sapcpe 가 여기서 각 인스턴스의 exe 디렉터리로 복사한다
+  '/sapmnt/S4H/exe/uc/linuxx86_64':['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','icmbnd','icmbnd.new','igswd_mt','sapuxuserchk','sapcpe','saproot.sh','SAPCAR',
+    'R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','dbhdbslib.so','libsapcrypto.so','sapmanifest.mf'],
+  // 내려받은 커널 패치 (SAP Software Download Center → SAP KERNEL 7.93 64-BIT UNICODE → Linux on x86_64)
+  '/sapmnt/S4H/kernel_patch':['SAPEXE_200-70007807.SAR','SAPEXEDB_200-70007806.SAR','SAPCAR'],
   '/sapmnt/S4H/profile':['DEFAULT.PFL','S4H_D00_s4happ01','S4H_ASCS01_s4happ01','S4H_MS_s4happ01'],
   '/tmp/sapinst_instdir':[], '/tmp/hsperfdata_s4hadm':[], '/var/run':[], '/etc/sysconfig':[],
 };
+
+FS_AP['/usr/sap/S4H/SYS/exe/run']=FS_AP['/sapmnt/S4H/exe/uc/linuxx86_64'];   // 같은 배열 — 한쪽을 바꾸면 다른 쪽에도 보인다
+FS_AP['/usr/sap/S4H/SYS/exe/uc']=FS_AP['/sapmnt/S4H/exe/uc'];
+FS_AP['/usr/sap/S4H/SYS/exe/uc/linuxx86_64']=FS_AP['/sapmnt/S4H/exe/uc/linuxx86_64'];
 
 /* ───────────────────────────────────────────
    AP 서버 파일 내용
@@ -568,8 +594,8 @@ rdisp/max_wprun_time = 600`,
   '/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01':`SAPSYSTEMNAME = S4H
 SAPSYSTEM = 00
 INSTANCE_NAME = D00
-DIR_CT_RUN = /usr/sap/S4H/D00/exe
-DIR_EXECUTABLE = /usr/sap/S4H/D00/exe
+DIR_CT_RUN = $(DIR_EXE_ROOT)$(DIR_SEP)$(OS_UNICODE)$(DIR_SEP)linuxx86_64
+DIR_EXECUTABLE = $(DIR_INSTANCE)/exe
 rdisp/myname = s4happ01_S4H_00
 rdisp/mshost = s4happ01
 rdisp/msserv = sapmsS4H
@@ -1012,20 +1038,25 @@ saposcol: collector started, interval 10 sec
 saposcol: shared memory attached (key 0x4dbe)`,
 });
 // 인스턴스 프로파일의 기동 섹션 — sapstart 가 실행 파일을 dw.sap<SID>_<INST> 등으로 링크해 띄운다 (KBA 2525902)
+//   맨 앞의 sapcpe 줄: 기동 때 중앙 디렉터리(DIR_CT_RUN)의 커널을 인스턴스 디렉터리(DIR_EXECUTABLE)로 복사 (Note 1104735)
 FILES_AP['/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01']+=`
+#-----------------------------------------------------------------------
+# Copy SAP Executables
+#-----------------------------------------------------------------------
+Execute_00 = immediate $(DIR_CT_RUN)/sapcpe$(FT_EXE) pf=$(_PF)
 #-----------------------------------------------------------------------
 # Start ABAP system
 #-----------------------------------------------------------------------
 _DW = dw.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
-Execute_00 = local rm -f $(_DW)
-Execute_01 = local ln -s -f $(DIR_EXECUTABLE)/disp+work$(FT_EXE) $(_DW)
+Execute_01 = local rm -f $(_DW)
+Execute_02 = local ln -s -f $(DIR_EXECUTABLE)/disp+work$(FT_EXE) $(_DW)
 Start_Program_01 = local $(_DW) pf=$(_PF)
 #-----------------------------------------------------------------------
 # Start internet graphics server
 #-----------------------------------------------------------------------
 _IG = ig.sap$(SAPSYSTEMNAME)_$(INSTANCE_NAME)
-Execute_02 = local rm -f $(_IG)
-Execute_03 = local ln -s -f $(DIR_EXECUTABLE)/igswd_mt$(FT_EXE) $(_IG)
+Execute_03 = local rm -f $(_IG)
+Execute_04 = local ln -s -f $(DIR_EXECUTABLE)/igswd_mt$(FT_EXE) $(_IG)
 Start_Program_02 = local $(_IG) -mode=profile pf=$(_PF)`;
 // 실제 트레이스 파일명은 dev_enq_server (ENSA2 — KBA 3196926). 예전 표기 dev_en 을 교체
 FS_AP['/usr/sap/S4H/ASCS01/work']=['dev_ms','dev_enq_server','sapstart.log'];
@@ -1535,6 +1566,7 @@ function clearFaults(){
 function resetSimExtras(){
   srRole={db1:'primary',db2:'secondary'};
   ascsOn=true;ipcLeft=false;
+  if(typeof kernelReset==='function')kernelReset();   // 커널 패치 실습이 바꾼 파일·레벨
   clearFaults();
   if(typeof syncSrConfig==='function')syncSrConfig();
 }
@@ -1559,6 +1591,14 @@ function simState(key){
   }
   if(key.startsWith('fault.'))return hasFault(key.slice(6));
   if(key.startsWith('srRole.'))return srRole[key.slice(7)];
+  // 커널 패치: kernel.inst / kernel.instDb (인스턴스 디렉터리), kernel.central / kernel.centralDb (중앙), kernel.root (saproot.sh 적용)
+  if(key==='kernel.inst')return kdirs[KDIR_INST].exe;
+  if(key==='kernel.instDb')return kdirs[KDIR_INST].db;
+  if(key==='kernel.central')return(kdirs[KDIR_CENTRAL]||{}).exe;
+  if(key==='kernel.centralDb')return(kdirs[KDIR_CENTRAL]||{}).db;
+  if(key==='kernel.root')return kRootDone;
+  if(key==='kernel.sux')return kSux.own&&kSux.suid;          // 인스턴스 디렉터리 sapuxuserchk 의 root 소유 + s-bit
+  if(key==='kernel.consistent')return typeof kdirs[KDIR_INST].exe==='number'&&kdirs[KDIR_INST].exe===kdirs[KDIR_INST].db;
   return undefined;
 }
 
@@ -1725,6 +1765,9 @@ function pagerQuit(){
    파일 메타데이터 (find -size / -mtime 용)
 ─────────────────────────────────────────── */
 const FILE_META={
+  '/sapmnt/S4H/kernel_patch/SAPEXE_200-70007807.SAR':{size_mb:412,mtime_days:2},
+  '/sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR':{size_mb:63,mtime_days:2},
+  '/sapmnt/S4H/kernel_patch/SAPCAR':{size_mb:4.6,mtime_days:2},
   '/usr/sap/S4H/HDB00/s4hdb01/trace/indexserver_s4hdb01.30003.000.trc':{size_mb:152,mtime_days:5},
   '/usr/sap/S4H/D00/work/dev_w0':{size_mb:8,mtime_days:0},
   '/usr/sap/S4H/D00/work/dev_disp':{size_mb:3,mtime_days:0},
@@ -1765,16 +1808,17 @@ function grepRe(p){return p.replace(/\\([|()])/g,'$1');}
 
 // 내용을 보여 줄 수 없는 파일(실행 파일·데이터 볼륨·백업·전송 데이터 등)의 종류 — cat / file 공용. 텍스트면 null
 function binaryKind(path){
-  if(/\/(exe|exe\/run|hdbclient)\/[^/]+$/.test(path)&&!/host_profile$|\.py$|\/(startsap|stopsap)$/.test(path))return'ELF 64-bit LSB executable, x86-64, dynamically linked';
+  if(/\/(exe|exe\/run|hdbclient|linuxx86_64[^/]*)\/[^/]+$/.test(path)&&!/host_profile$|\.py$|\.mf$|\.lst$|\.sh$|\.so$|\/(startsap|stopsap)$/.test(path))return'ELF 64-bit LSB executable, x86-64, dynamically linked';
   if(/\.so(\.\d+)*$/.test(path))return'ELF 64-bit LSB shared object, x86-64';
   if(/\.SAR$/.test(path))return'SAPCAR archive data';
+  if(/\/kernel_patch\/SAPCAR$/.test(path))return'ELF 64-bit LSB executable, x86-64, dynamically linked';
   if(/datavolume_\d+\.dat$|hdblog\d+\.log$|\/hana\/backup\//.test(path))return'data';
   if(/\/trans\/(data|cofiles)\/[RK]\d+\.\w+$|\/trans\/buffer\//.test(path))return'data';
   if(/\/log\/SLOG\d+$/.test(path))return'data';
   return null;
 }
 // 길어서 시뮬레이터에 싣지 않은 스크립트
-function isLongScript(path){return /\/python_support\/[^/]+\.py$|\/HDB00\/(HDB|HDBSettings\.sh)$|\/exe(\/run)?\/(startsap|stopsap)$/.test(path);}
+function isLongScript(path){return /\/python_support\/[^/]+\.py$|\/HDB00\/(HDB|HDBSettings\.sh)$|\/(exe(\/run)?|linuxx86_64[^/]*)\/(startsap|stopsap|saproot\.sh)$/.test(path);}
 
 function doGrep(pattern,filePath,opts){
   const target=rp(filePath);
@@ -1974,7 +2018,7 @@ const getApEnv=()=>{
   const nr=activeServer==='ap2'?'01':'00';
   return[
     'SAPSYSTEMNAME=S4H',`SAPSYSTEM=${nr}`,`SAPGLOBALHOST=${HOST}`,
-    `DIR_LIBRARY=/usr/sap/S4H/${inst}/exe`,`DIR_CT_RUN=/usr/sap/S4H/${inst}/exe`,
+    `DIR_LIBRARY=/usr/sap/S4H/${inst}/exe`,`DIR_CT_RUN=${KDIR_UC}`,
     `DIR_EXECUTABLE=/usr/sap/S4H/${inst}/exe`,`SAPLOCALHOSTFULL=${HOST}.corp.com`,
     'dbs_hdb_dbhost=s4hdb01.corp.com','dbs_hdb_dbname=S4H','dbs_hdb_schema=SAPABAP1',
     `PATH=/usr/sap/S4H/${inst}/exe:/usr/local/bin:/usr/bin:/bin`,
@@ -2038,6 +2082,8 @@ function cmdPath(c){
   if(!Object.prototype.hasOwnProperty.call(CMDS,c)||SHELL_BUILTINS.includes(c)||cdAliasTarget(c)||CD_ALIASES.ap[c]||CD_ALIASES.db[c])return null;
   if(['help','fault','sm50','man'].includes(c)&&c!=='man')return null;              // 시뮬레이터 전용
   if(['saphostexec','saphostctrl'].includes(c))return null;                         // Host Agent — PATH 밖
+  if(c==='kernel')return null;                                                      // 시뮬레이터 전용
+  if(['SAPCAR','saproot.sh','sapcpe'].includes(c))return activeServer==='ap1'?(c==='sapcpe'?KDIR_INST:KDIR_RUN)+'/'+c:null;
   if(c==='saposcol')return'/usr/sap/hostctrl/exe/saposcol';
   const db=activeTab==='db';
   const SAPK=['sapcontrol','disp+work','R3trans','tp','sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap'];   // 커널 도구 — PATH 의 DIR_EXECUTABLE
@@ -2182,6 +2228,272 @@ M  *** ERROR => ThInit: db_connect (step TH_INIT, thRc ERROR-DB-CONNECT_ERROR, a
 [34765]{-1}[-1/-1] 2026-05-08 09:40:19.022318 e Daemon           TrexDaemon.cpp(00631) : process hdbindexserver with pid 35177 exited normally with status 1
 [34765]{-1}[-1/-1] 2026-05-08 09:40:19.022507 e Daemon           TrexDaemon.cpp(00672) : stop trying to restart process hdbindexserver: too many restarts`},
 );
+
+/* ───────────────────────────────────────────
+   쓰기 가능한 파일시스템 — cp / mv / mkdir / rm / SAPCAR 공용
+   · 쓸 수 있는 곳: /tmp, 홈 디렉터리, (AP1) 커널 디렉터리(/sapmnt/S4H/exe)와 패치 디렉터리
+   · 처음 바꾸기 직전의 상태를 저장해 두었다가 fsReset() 으로 되돌린다 (퀴즈 시작 · kernel reset)
+─────────────────────────────────────────── */
+const _fsSnap=new Map();   // FS 객체 → {fs:{경로:[자식]}, files:FILES 객체, keys:Set(원래 있던 파일), over:{경로:원래 내용}}
+function _fsTouch(){
+  let s=_fsSnap.get(FS);
+  if(!s){
+    s={fs:{},files:FILES,keys:new Set(Object.keys(FILES)),over:{}};
+    Object.keys(FS).forEach(k=>s.fs[k]=FS[k].slice());
+    _fsSnap.set(FS,s);
+  }
+  return s;
+}
+function _fileSet(path,body){
+  const s=_fsTouch();
+  if(s.keys.has(path)&&!(path in s.over))s.over[path]=FILES[path];
+  FILES[path]=body;
+}
+function _fileDel(path){
+  const s=_fsTouch();
+  if(s.keys.has(path)&&!(path in s.over))s.over[path]=FILES[path];
+  delete FILES[path];
+}
+function fsReset(){
+  _fsSnap.forEach((s,fs)=>{
+    Object.keys(fs).forEach(k=>{if(!(k in s.fs))delete fs[k];});
+    Object.keys(s.fs).forEach(k=>{
+      if(fs[k]){fs[k].length=0;fs[k].push(...s.fs[k]);}   // 배열을 그대로 두고 내용만 복원 (run ↔ 중앙 디렉터리 공유 유지)
+      else fs[k]=s.fs[k].slice();
+    });
+    Object.keys(s.files).forEach(k=>{if(!s.keys.has(k))delete s.files[k];});
+    Object.keys(s.over).forEach(k=>s.files[k]=s.over[k]);
+  });
+  _fsSnap.clear();
+  // 심볼릭 링크(run → 중앙 디렉터리)는 같은 배열을 가리켜야 한다
+  _kLink();
+  // 사라진 디렉터리에 서 있었다면 홈으로
+  if(!FS[cwd]){cwd=homeOf(user);up();}
+  if(!FS_AP[apCwd])apCwd=homeOf(apUser);
+}
+
+// 심볼릭 링크(run · uc)는 중앙 디렉터리와 같은 배열을 가리켜야 한다
+function _kLink(){
+  FS_AP['/usr/sap/S4H/SYS/exe/uc']=FS_AP['/sapmnt/S4H/exe/uc'];
+  if(FS_AP[KDIR_CENTRAL]){FS_AP[KDIR_RUN]=FS_AP[KDIR_CENTRAL];FS_AP[KDIR_UC]=FS_AP[KDIR_CENTRAL];}
+}
+// run 심볼릭 링크를 실제 경로로 (쓰기·커널 레벨 조회는 실제 경로 기준)
+function kreal(p){
+  if(activeServer!=='ap1')return p;
+  for(const a of [KDIR_RUN,KDIR_UC])if(p===a||p.startsWith(a+'/'))return KDIR_CENTRAL+p.slice(a.length);
+  if(p==='/usr/sap/S4H/SYS/exe/uc')return'/sapmnt/S4H/exe/uc';
+  return p;
+}
+const fsParent=p=>p.split('/').slice(0,-1).join('/')||'/';
+const fsBase=p=>p.split('/').pop();
+function fsExists(p){return!!FS[p]||isFile(p);}
+// p 를 만들거나 지워도 되는가 (쓰기 허용 영역의 "안쪽"만 — 영역 자체는 지울 수 없다)
+function fsCanWrite(p){
+  p=kreal(p);
+  const roots=['/tmp',homeOf(user)];
+  if(activeServer==='ap1')roots.push('/sapmnt/S4H/exe',KDIR_PATCH);
+  return roots.some(r=>p.startsWith(r+'/'));
+}
+function _fsAddEntry(path){
+  _fsTouch();
+  const par=FS[fsParent(path)],n=fsBase(path);
+  if(par&&!par.includes(n))par.push(n);
+}
+function fsMkdir(path){
+  path=kreal(path);_fsTouch();_fsAddEntry(path);
+  if(FS[path])return;
+  if(activeServer==='ap1'&&path===KDIR_CENTRAL){FS_AP[KDIR_RUN].length=0;FS[path]=FS_AP[KDIR_RUN];FS_AP[KDIR_UC]=FS[path];}   // 링크가 다시 살아난다
+  else FS[path]=[];
+}
+function fsRemove(path){
+  path=kreal(path);_fsTouch();
+  if(FS[path]){
+    FS[path].slice().forEach(c=>fsRemove(path+'/'+c));
+    delete FS[path];delete kdirs[path];
+  }else _fileDel(path);
+  const par=FS[fsParent(path)];
+  if(par){const i=par.indexOf(fsBase(path));if(i>=0)par.splice(i,1);}
+}
+function fsCopy(src,dst){
+  src=kreal(src);dst=kreal(dst);
+  if(FS[src]){
+    if(!FS[dst])fsMkdir(dst);
+    FS[src].slice().forEach(c=>fsCopy(src+'/'+c,dst+'/'+c));
+    if(kdirs[src])kMerge(src,dst);
+  }else{
+    _fsAddEntry(dst);
+    if(FILES[src]!==undefined)_fileSet(dst,FILES[src]);else if(FILES[dst]!==undefined)_fileDel(dst);
+    if(FILE_META[src])FILE_META[dst]=FILE_META[src];
+  }
+}
+// 인자 하나를 실제 경로 목록으로 — 마지막 구성요소의 * ? 만 펼친다. 반환 {paths, all:<'dir/*' 였다면 그 디렉터리>}
+function fsGlob(arg){
+  const abs=rp(arg),base=fsBase(abs);
+  if(!/[*?]/.test(base))return{paths:[abs],all:null};
+  const dir=fsParent(abs),list=FS[dir]||[];
+  const re=new RegExp('^'+base.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+  const hit=list.filter(n=>re.test(n)&&(base.startsWith('.')||!n.startsWith('.')));
+  return{paths:hit.map(n=>(dir==='/'?'':dir)+'/'+n),all:base==='*'?kreal(dir):null,nomatch:!hit.length};
+}
+
+/* ── 커널 패치 상태 ─────────────────────────── */
+// 아카이브별 파일 (실제 아카이브에는 수백 개가 들어 있다 — 시뮬레이터는 파일시스템에 등록한 것만 다룬다)
+const K_FILES={
+  exe:['disp+work','sapcontrol','sapstartsrv','msg_server','enq_server','gwrd','icman','icmbnd.new','igswd_mt','sapuxuserchk','sapcpe','saproot.sh','SAPCAR',
+       'sappfpar','dpmon','lgtst','cleanipc','startsap','stopsap','libsapcrypto.so','sapmanifest.mf'],
+  db:['R3trans','tp','dbhdbslib.so'],
+};
+// saproot.sh 가 root 소유 + setuid 로 바꾸는 파일. icmbnd 는 아카이브에 icmbnd.new 로 들어 있고 saproot.sh 가 icmbnd 로 복사한다 (KBA 3170377)
+const K_SUID=['icmbnd','sapuxuserchk'];
+// 커널 파일을 src 디렉터리에서 dst 로 옮겨 담았을 때: src 에 있는 부분(exe/db)만 dst 의 레벨을 덮어쓴다
+function kMerge(src,dst){
+  const a=kdirs[src];if(!a)return;
+  const b=kdirs[dst]={...(kdirs[dst]||{exe:null,db:null})};
+  if(a.exe!==null)b.exe=a.exe;
+  if(a.db!==null)b.db=a.db;
+  kernelChanged(dst);
+}
+// 패치 레벨별 빌드 정보 (100 = 기준 버전. 200 의 changelist·빌드 시각은 시뮬레이터가 정한 값)
+const KVER={
+  100:{cl:'2190214',ct:'Jan 15 2024 03:22:41',ts:'2024 01 15 04:10:07',ts2:'2024 01 15 04:10:02'},
+  200:{cl:'2216510',ct:'Jun 12 2024 02:48:19',ts:'2024 06 12 03:31:44',ts2:'2024 06 12 03:31:40'},
+};
+// 현재 서버의 인스턴스 실행 파일 레벨 (AP2 는 실습 대상이 아니므로 기준 버전 고정)
+function kInst(){return activeServer==='ap1'?kdirs[KDIR_INST]:{exe:KP_OLD,db:KP_OLD};}
+// 커널 디렉터리의 내용이 바뀐 뒤 호출 — 중앙 디렉터리면 saproot.sh 를 다시 해야 한다
+function kernelChanged(dir){
+  if(dir===KDIR_CENTRAL)kRootDone=false;
+  syncKernelFiles();
+}
+// sapmanifest.mf — 커널 디렉터리의 패치 레벨을 담은 텍스트 파일 (레벨이 바뀔 때마다 다시 쓴다)
+function manifestText(k){
+  // 키 구성: KBA 2573122 (SWPM 이 읽어 들인 sapmanifest.mf — keyname SAP_KERNEL, kernel release/patch number, make variant, compiled for …).
+  //  793 에서의 값을 확인하지 못한 줄(kernel dbslversion, downward-compatible to)은 싣지 않았다.
+  const n=typeof k.exe==='number'?k.exe:KP_OLD;
+  return['Manifest-Version: 1.0','keyname: SAP_KERNEL','keyvendor: sap.com','keylocation: SAP AG',
+    'kernel release: 793',`kernel patch number: ${n}`,'make variant: 793_REL','compilation mode: UNICODE',
+    'compiled for: 64 BIT','kernel os: linuxx86_64'].join('\n');
+}
+function syncKernelFiles(){
+  Object.keys(kdirs).forEach(d=>{
+    const k=kdirs[d];
+    if(!FS_AP[d]||!FS_AP[d].includes('sapmanifest.mf'))return;
+    const t=k.exe==='partial'?'':manifestText(k);
+    FILES_AP[d+'/sapmanifest.mf']=t;
+    if(d===KDIR_CENTRAL)[KDIR_RUN,KDIR_UC].forEach(a=>FILES_AP[a+'/sapmanifest.mf']=t);
+  });
+}
+function kernelReset(){
+  fsReset();
+  kdirs={[KDIR_CENTRAL]:{exe:KP_OLD,db:KP_OLD},[KDIR_INST]:{exe:KP_OLD,db:KP_OLD}};
+  kRootDone=true;kSux={own:true,suid:true};
+  syncKernelFiles();
+}
+// 퀴즈 initialState.kernel — {backup:true, central:{exe,db}, inst:{exe,db}, root:bool, sux:bool}
+//   backup: 지금(바꾸기 전)의 중앙 디렉터리를 …/linuxx86_64_bak 으로 복사해 둔다 (롤백 실습용)
+function kernelSetup(c){
+  if(activeServer!=='ap1')return;
+  if(c.backup)fsCopy(KDIR_CENTRAL,KDIR_CENTRAL+'_bak');
+  if(c.central){kdirs[KDIR_CENTRAL]={...c.central};kRootDone=false;}
+  if(c.inst)kdirs[KDIR_INST]={...c.inst};
+  if(c.root!==undefined)kRootDone=c.root;
+  if(c.sux!==undefined)kSux={own:c.sux,suid:c.sux};
+  syncKernelFiles();
+}
+syncKernelFiles();
+// AP2 는 커널 패치 실습 대상이 아니다 — 기준 버전의 매니페스트를 그대로 둔다
+['/usr/sap/S4H/D01/exe',KDIR_CENTRAL,KDIR_RUN,KDIR_UC].forEach(d=>FILES_AP2[d+'/sapmanifest.mf']=manifestText({exe:KP_OLD}));
+
+/* ── 파일 조작 공용 (cp / mv) ── */
+function _fsDenied(cmd,what,arg){
+  ap(`${cmd}: ${what} '${arg}': Permission denied`,'er');
+  ap('(시뮬레이터: 파일을 바꿀 수 있는 곳은 /tmp, 홈 디렉터리(~)'+(activeServer==='ap1'?', 커널 디렉터리(/sapmnt/S4H/exe/…)와 /sapmnt/S4H/kernel_patch':'')+' 입니다)','mu');
+}
+// cp / mv 공용. move=true 면 복사 후 원본 삭제
+function _fsTransfer(cmd,args,move){
+  const isFlag=a=>/^-[a-zA-Z]+$/.test(a)||a.startsWith('--');
+  const flags=args.filter(isFlag).join(''), rec=move||/[rRa]/.test(flags);
+  const ops=args.filter(a=>!isFlag(a));
+  if(!ops.length){ap(`${cmd}: missing file operand`,'er');return;}
+  if(ops.length<2){ap(`${cmd}: missing destination file operand after '${ops[0]}'`,'er');return;}
+  const dstArg=ops.pop(), dst=kreal(rp(dstArg)), dstIsDir=!!FS[dst];
+  // 원본 펼치기
+  const srcs=[];
+  for(const o of ops){
+    const g=fsGlob(o);
+    if(g.nomatch||g.paths.some(p=>!fsExists(p))){ap(`${cmd}: cannot stat '${o}': No such file or directory`,'er');return;}
+    g.paths.forEach(p=>srcs.push({p:kreal(p),arg:o,all:g.all}));
+  }
+  if(srcs.length>1&&!dstIsDir){ap(`${cmd}: target '${dstArg}' is not a directory`,'er');return;}
+  for(const s of srcs){
+    const isDir=!!FS[s.p];
+    const to=dstIsDir?dst+'/'+fsBase(s.p):dst;
+    if(isDir&&!rec){ap(`cp: -r not specified; omitting directory '${s.arg}'`,'er');continue;}
+    if(to===s.p){ap(`${cmd}: '${s.arg}' and '${dstArg}' are the same file`,'er');continue;}
+    if(isDir&&(to+'/').startsWith(s.p+'/')){ap(`${cmd}: cannot ${move?'move':'copy'} a directory, '${s.arg}', into itself, '${dstArg}'`,'er');continue;}
+    if(!FS[fsParent(to)]){ap(`${cmd}: cannot ${move?`move '${s.arg}' to`:isDir?'create directory':'create regular file'} '${dstArg}': No such file or directory`,'er');continue;}
+    if(isDir&&isFile(to)){ap(`${cmd}: cannot overwrite non-directory '${dstArg}' with directory '${s.arg}'`,'er');continue;}
+    if(!fsCanWrite(to)){_fsDenied(cmd,move?`cannot move '${s.arg}' to`:isDir?'cannot create directory':'cannot create regular file',dstIsDir?to:dstArg);return;}
+    if(move&&!fsCanWrite(s.p)){_fsDenied(cmd,`cannot move '${s.arg}' to '${dstArg}': cannot remove`,s.arg);return;}
+    fsCopy(s.p,to);
+    if(move)fsRemove(s.p);
+    // 'dir/*' 로 커널 파일을 통째로 옮겨 담은 경우: 대상 디렉터리의 패치 레벨이 따라간다
+    if(s.all&&kdirs[s.all]&&dstIsDir){kMerge(s.all,dst);if(move)kdirs[s.all]={exe:null,db:null};s.all=null;srcs.forEach(x=>{if(x.all)x.all=null;});}
+  }
+}
+
+/* ── 커널 패치 공용 (SAPCAR / sapcpe / 기동 판정) ── */
+// 아카이브 파일명 → {part:'exe'|'db', level}.  명명 규칙 <Patchname>_<Patchlevel>-<GUID>.SAR (Note 19466 §2.2)
+function _sarInfo(name){
+  const m=name.match(/^(SAPEXEDB|SAPEXE)_(\d+)-\d+\.SAR$/i);
+  return m?{part:m[1].toUpperCase()==='SAPEXEDB'?'db':'exe',level:parseInt(m[2],10)}:null;
+}
+// 인스턴스 기동 직전: sapcpe 가 중앙 디렉터리 → 인스턴스 디렉터리로 복사한 뒤, 커널 상태 때문에 기동이 막히는지 판정.
+//   반환 null = 정상 / 문자열 = 기동 실패 사유(안내문)
+function kernelStart(server){
+  if(server!=='ap1')return null;
+  sapcpeRun();
+  const k=kdirs[KDIR_INST];
+  if(k.exe==='partial'||k.exe===null)
+    return'D00 기동 실패 — 커널 실행 파일이 온전하지 않습니다(압축 해제가 중간에 끊긴 상태). 백업해 둔 커널 디렉터리로 되돌린 뒤 다시 기동하세요';
+  return null;
+}
+// 기동에 성공한 뒤 알려 줄 커널 관련 경고 (기동 자체는 막지 않는다)
+function kernelNotes(server){
+  if(server!=='ap1')return[];
+  const k=kdirs[KDIR_INST],n=[];
+  if(k.db!==k.exe)n.push(`(경고: 커널이 한쪽만 바뀌었습니다 — SAPEXE patch ${k.exe} / SAPEXEDB patch ${k.db===null?'없음':k.db}. 두 아카이브를 같은 레벨로 함께 적용해야 합니다: Note 19466)`);
+  if(!(kSux.own&&kSux.suid))n.push('(경고: 커널 디렉터리에 saproot.sh 를 적용하지 않은 채 기동해, sapcpe 가 인스턴스의 sapuxuserchk 를 일반 파일로 덮어썼습니다 — root 소유·s-bit 상실. ls -l /usr/sap/S4H/D00/exe/sapuxuserchk, Note 927637)');
+  return n;
+}
+// sapcpe: 중앙 디렉터리(DIR_CT_RUN) → 인스턴스 디렉터리(DIR_EXECUTABLE). 반환 true = 복사함
+function sapcpeRun(){
+  const c=kdirs[KDIR_CENTRAL], before={...kdirs[KDIR_INST]};
+  const ok=!!c&&c.exe!==null;
+  const exeNew=ok&&before.exe!==c.exe, dbNew=ok&&before.db!==c.db;
+  // 원본이 root 소유(saproot.sh 적용)인 파일은 sapcpe 가 대상에 같은 모드를 줄 수 없어 건너뛴다 (KBA 3844459).
+  //  → 적용돼 있으면 인스턴스의 sapuxuserchk 는 그대로 남고, 적용돼 있지 않으면 일반 파일로 덮어써 s-bit 을 잃는다 (Note 927637)
+  const skip=exeNew&&kRootDone;
+  if(ok){kdirs[KDIR_INST]={exe:c.exe,db:c.db};syncKernelFiles();}
+  if(exeNew&&!kRootDone)kSux={own:false,suid:false};
+  const files=[...(exeNew?K_FILES.exe.filter(f=>FS_AP[KDIR_INST].includes(f)):[]),...(dbNew?K_FILES.db.filter(f=>FS_AP[KDIR_INST].includes(f)):[])];
+  FILES_AP[_WORK+'/sapcpe.log']=sapcpeLog(ok,files,skip);
+  if(!FS_AP[_WORK].includes('sapcpe.log'))FS_AP[_WORK].push('sapcpe.log');
+  return ok;
+}
+// sapcpe.log — 위치(인스턴스 work 디렉터리): Note 39876 / KBA 3844459. 머리말·source/target 블록·ERROR 행: KBA 1957798,
+//   'ActualizeLocalFile: <파일>' 과 root 소유 원본 경고: KBA 3844459. (정상 종료 요약 행은 Note 에 없어 싣지 않았다)
+function sapcpeLog(ok,files,skip){
+  const src=KDIR_UC, L=['Command line:',`  0: ${src}/sapcpe`,'  1: pf=/usr/sap/S4H/SYS/profile/S4H_D00_s4happ01',' ','Trace level (profile): 1',' ',
+    '*************************************************',`source: ${src}`,`target: ${KDIR_INST}`,'*************************************************'];
+  if(!ok)return[...L,`*** ERROR: sapcpe: find <src> ${src} failed, 2, No such file or directory,`].join('\n');
+  files.forEach(f=>{
+    L.push(`ActualizeLocalFile: ${f}`);
+    if(skip&&K_SUID.includes(f))L.push(`*** WARNING: ActualizeLocalFile: there is a problem to copy ${src}/${f} because uid of ${src}/${f} is 0`,
+      `*** WARNING: ActualizeLocalFile: sapcpe skip copying ${src}/${f}, because it is not able to set the right file mode to the target file`);
+  });
+  return L.join('\n');
+}
 /* ───────────────────────────────────────────
    명령어 핸들러 테이블 (CMDS)
 ─────────────────────────────────────────── */
@@ -2288,6 +2600,9 @@ const CMDS={
         '    sappfpar check pf=<profile>',
         '    saposcol [-s|-v|-l|-k|-d|-m]   (SAP Host Agent 소속)',
         '    disp+work -V',
+        '  [SAP 커널 패치 — AP1]',
+        '    SAPCAR -tvf <SAR>    SAPCAR -xvf <SAR> -R <dir>    ./saproot.sh S4H (root)',
+        '    sapcpe pf=<profile>  kernel [status|reset]  (패치 파일: /sapmnt/S4H/kernel_patch)',
         '    sapcontrol -nr 00 -function StartSystem',
         '    sapcontrol -nr 00 -function StopSystem',
         '    sapcontrol -nr 00 -function RestartService',
@@ -2297,6 +2612,7 @@ const CMDS={
         '    vi <file>    less <file>    head [-n N] <file>',
         '    find <path> -name "*.log"    find <path> -type f',
         '    chmod <mode> <file>    chown <user> <file>',
+        '    cp [-pr] <src> <dst>    mv <src> <dst>    mkdir [-p] <dir>    rm [-rf] <path>',
         '',
         '  [텍스트 처리]',
         '    grep [-v|-i|-n] <pattern> <file>',
@@ -2371,23 +2687,36 @@ const CMDS={
     });
     const target=rp(path||'');
     const entries=FS[target];
+    // 긴 형식 한 행 (dir 안의 항목 e)
+    const longLine=(dir,e,label)=>{
+      const full=(dir==='/'?'':dir)+'/'+e;
+      const isDir=!!FS[full];
+      // 크기: FILE_META 우선, 없으면 파일명 기반 고정값 (실행할 때마다 바뀌지 않도록 난수 미사용)
+      const meta=FILE_META[full];
+      const size=isDir?'4096':meta?(meta.size_mb<1?Math.round(meta.size_mb*1024)+'K':meta.size_mb>=1024?Math.round(meta.size_mb/1024)+'G':Math.round(meta.size_mb)+'M')
+        :([...e].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%977,7)%80+4)+'K';
+      const owner=/^\/(etc|root|var|proc|dev|usr\/(bin|lib|local))(\/|$)/.test(full)||dir==='/'
+        ||(activeServer==='db1'&&faults.hanaSvcFail&&!_hsfCauseFixed&&full===HSF_FILE)?'root   root  ':'s4hadm sapsys';
+      // 커널 디렉터리: 실행 파일은 rwxr-xr-x, saproot.sh 가 적용된 중앙 디렉터리의 icmbnd·sapuxuserchk 는 root 소유 + setuid
+      const kd=activeServer==='ap1'&&kdirs[kreal(dir)], exe=!isDir&&(!!binaryKind(full)&&!/\.SAR$/.test(e)||!!kd&&/\.sh$|^(startsap|stopsap)$/.test(e));
+      const suid=kd&&kreal(dir)===KDIR_CENTRAL&&kRootDone&&K_SUID.includes(e);
+      // 인스턴스 디렉터리의 sapuxuserchk: chown root:sapsys + chmod u+s,o-rwx 로 맞춘다 (Note 927637)
+      const sux=activeServer==='ap1'&&full===KDIR_INST+'/sapuxuserchk'?kSux:activeServer==='ap2'&&e==='sapuxuserchk'?{own:true,suid:true}:null;
+      const mode=isDir?'drwxr-xr-x':suid||sux&&sux.suid?'-rwsr-x---':exe?'-rwxr-xr-x':'-rw-r--r--';
+      ap(`${mode}  ${isDir?2:1} ${suid||sux&&sux.own?'root   sapsys':owner} ${size.padStart(6)} May  8 09:14 ${label||(isDir?e+'/':e)}`);
+    };
     if(!entries){
-      if(isFile(rp(path))){ap(`(파일: ${path})`,'mu');return;}
+      if(isFile(target)){
+        // 파일 하나를 지정: 긴 형식이면 그 파일의 행, 아니면 이름만
+        if(longFmt)longLine(target.split('/').slice(0,-1).join('/')||'/',target.split('/').pop(),path);
+        else ap(path);
+        return;
+      }
       ap(`ls: cannot access '${path||target}': No such file or directory`,'er');return;
     }
     if(longFmt){
       ap(`total ${entries.length*4}`,'mu');
-      entries.forEach(e=>{
-        const full=(target==='/'?'':target)+'/'+e;
-        const isDir=!!FS[full];
-        // 크기: FILE_META 우선, 없으면 파일명 기반 고정값 (실행할 때마다 바뀌지 않도록 난수 미사용)
-        const meta=FILE_META[full];
-        const size=isDir?'4096':meta?(meta.size_mb<1?Math.round(meta.size_mb*1024)+'K':meta.size_mb>=1024?Math.round(meta.size_mb/1024)+'G':Math.round(meta.size_mb)+'M')
-          :([...e].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%977,7)%80+4)+'K';
-        const owner=/^\/(etc|root|var|proc|dev|usr\/(bin|lib|local))(\/|$)/.test(full)||target==='/'
-          ||(activeServer==='db1'&&faults.hanaSvcFail&&!_hsfCauseFixed&&full===HSF_FILE)?'root   root  ':'s4hadm sapsys';
-        ap(`${isDir?'drwxr-xr-x':'-rw-r--r--'}  2 ${owner} ${size.padStart(6)} May  8 09:14 ${isDir?e+'/':e}`);
-      });
+      entries.forEach(e=>longLine(target,e));
     }else{
       ap(entries.map(e=>{const f=(target==='/'?'':target)+'/'+e;return FS[f]?e+'/':e;}).join('   '));
     }
@@ -2475,6 +2804,13 @@ const CMDS={
     if(args.length<2)return ap('사용법: chmod <mode> <file>','wa');
     const target=rp(args[1]);
     if(!isFile(target)&&!FS[target])return ap(`chmod: ${args[1]}: No such file or directory`,'er');
+    if(activeServer==='ap1'&&kreal(target)===KDIR_INST+'/sapuxuserchk'){
+      // Note 927637: chmod u+s,o-rwx sapuxuserchk → -rwsr-x---
+      if(user!=='root'&&kSux.own){ap(`chmod: changing permissions of '${args[1]}': Operation not permitted`,'er');return;}
+      if(/u\+s|^[42][0-7]{3}$/.test(args[0])){kSux.suid=true;_stateChanged();}
+      else if(/u-s|^0?[0-7]{3}$/.test(args[0])){kSux.suid=false;_stateChanged();}
+      return;   // 실제 chmod 는 성공 시 아무것도 출력하지 않는다
+    }
     ap(`chmod ${args[0]} ${args[1]}  (적용됨)`,'su');
   },
   chown(args){
@@ -2482,6 +2818,11 @@ const CMDS={
     const target=rp(args[args.length-1]),owner=args.find(a=>!a.startsWith('-'));
     if(!isFile(target)&&!FS[target])return ap(`chown: cannot access '${args[args.length-1]}': No such file or directory`,'er');
     if(user!=='root')return ap(`chown: changing ownership of '${args[args.length-1]}': Operation not permitted`,'er');
+    if(activeServer==='ap1'&&kreal(target)===KDIR_INST+'/sapuxuserchk'){
+      // Note 927637: chown root:sapsys sapuxuserchk. 소유자를 바꾸면 s-bit 은 지워진다(리눅스 동작) → 이어서 chmod u+s,o-rwx
+      kSux={own:/^root(:sapsys)?$/.test(owner),suid:false};_stateChanged();
+      return;
+    }
     // 장애 주입 hanaSvcFail 의 원인(데이터 볼륨 파일 소유자가 root)을 바로잡는다 → 이후 서비스 재기동 시 정상화
     if(activeServer==='db1'&&faults.hanaSvcFail&&/^s4hadm(:sapsys)?$/.test(owner)&&(target===HSF_FILE||target===HSF_FILE.replace(/\/[^/]+$/,''))){
       _hsfCauseFixed=true;
@@ -2724,12 +3065,15 @@ const CMDS={
         apS(_srv,`(${inst.name} 은 기동하지 못했습니다 — 이전 실행이 남긴 공유 메모리가 있습니다: cleanipc ${inst.nr} show → cleanipc ${inst.nr} remove)`,'er');
         return;
       }
+      const kErr=kernelStart(_srv);   // sapcpe 복사 + 커널 상태 판정
+      if(kErr){apS(_srv,`(${kErr})`,'er');_stateChanged();return;}
       if(!dbAvail()){
         apS(_srv,`(${inst.name} 은 기동하지 못했습니다 — Work Process 가 DB 에 접속하지 못해 종료됐습니다. DB 를 먼저 기동한 뒤 다시 실행하세요)`,'er');
         return;
       }
       setSapState(_srv,true);
       apS(_srv,`(${inst.name} 기동 완료 — sapcontrol -nr ${inst.nr} -function GetProcessList 로 확인하세요)`,'mu');
+      kernelNotes(_srv).forEach(t=>apS(_srv,t,'wa'));
     },1200);
   },
 
@@ -2884,6 +3228,13 @@ const CMDS={
       return;
     }
     if(_srv==='ap1'&&!isAscs&&faults.startsrvDown){echo();refused();return;}
+    if(func==='StopService'){
+      // sapstartsrv 만 종료 — 인스턴스 프로세스는 그대로. 커널 패치 전에는 시스템과 함께 sapstartsrv 도 내린다 (Note 19466 §4.2)
+      echo();ap('OK','su');
+      if(_srv==='ap1'&&!isAscs){setFault('startsrvDown',true);ap('(sapstartsrv 가 종료됐습니다 — 다시 띄우려면 sapcontrol -nr 00 -function StartService S4H)','mu');}
+      else ap('(시뮬레이터: 이 인스턴스의 sapstartsrv 정지는 표시만 합니다)','mu');
+      return;
+    }
 
     if(func==='RestartService'){
       // sapstartsrv 만 재시작 — 인스턴스 프로세스는 영향 없음 (sapstartsrv 의 상태 정보가 틀어졌을 때 사용: KBA 3303514)
@@ -2939,6 +3290,11 @@ const CMDS={
           apS(_srv,`(${inst.name} 기동 실패 — 이전 실행이 남긴 공유 메모리가 있습니다. ipcs -m / cleanipc ${inst.nr} show 로 확인 후 cleanipc ${inst.nr} remove)`,'er');
           return;
         }
+        const kErr=kernelStart(_srv);   // sapcpe 복사 + 커널 상태 판정
+        if(kErr){
+          if(func==='StartWait')apS(_srv,'FAIL: process disp+work Dispatcher not running','er');
+          apS(_srv,`(${kErr})`,'er');_stateChanged();return;
+        }
         if(!dbAvail()){
           // DB 에 접속하지 못하면 Work Process 가 초기화에 실패하고 디스패처도 종료된다
           if(func==='StartWait')apS(_srv,'FAIL: process disp+work Dispatcher not running','er');
@@ -2948,6 +3304,7 @@ const CMDS={
         setSapState(_srv,true);
         if(func==='StartWait')apS(_srv,'OK','su');
         apS(_srv,ascsOn?`(${inst.name} 기동 완료 — GetProcessList 로 확인하세요)`:`(${inst.name} 은 기동했지만 메시지 서버(ASCS01)에 접속하지 못해 YELLOW 상태입니다)`,ascsOn?'mu':'wa');
+        kernelNotes(_srv).forEach(t=>apS(_srv,t,'wa'));
       },1200);
       return;
     }
@@ -3010,10 +3367,12 @@ const CMDS={
       apl(['OK',...getApEnv()]);
     }else if(func==='GetVersionInfo'){
       // 형식: KBA 3318846 / 2508911 — 'Filename, VersionInfo, Time'
-      const d=`/usr/sap/S4H/${inst.name}/exe`, v='793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:07';
+      // 인스턴스 디렉터리의 파일 버전 — R3trans·tp 는 DB 의존 부분(SAPEXEDB)
+      const d=`/usr/sap/S4H/${inst.name}/exe`, ki=kInst();
+      const vi=(l,t)=>{const k=KVER[l]||KVER[KP_OLD];return`793, patch ${typeof l==='number'?l:KP_OLD}, changelist ${k.cl}, RKS compatibility level 0, optU (${k.ct.replace(/ (\d\d:)/,', $1')}), linuxx86_64, ${t?k.ts2:k.ts}`;};
       apl(['OK','Filename, VersionInfo, Time',
-        `${d}/sapstartsrv, 793, patch 100, changelist 2190214, RKS compatibility level 0, optU (Jan 15 2024, 03:22:41), linuxx86_64, 2024 01 15 04:10:02`,
-        ...['disp+work','gwrd','icman','R3trans','tp'].map(f=>`${d}/${f}, ${v}`)]);
+        `${d}/sapstartsrv, ${vi(ki.exe,1)}`,
+        ...['disp+work','gwrd','icman'].map(f=>`${d}/${f}, ${vi(ki.exe)}`),...['R3trans','tp'].map(f=>`${d}/${f}, ${vi(ki.db)}`)]);
     }else if(func==='GetAccessPointList'){
       // 형식: KBA 2818099 — 'address, port, protocol, processname, active'
       const ip=hostInfo(HOST).ip, n=inst.nr;
@@ -3163,7 +3522,7 @@ const CMDS={
     // 출력 형식: check = KBA 3621283(머리말)·3385361(메모리 요약)·2178448(Errors/Warnings detected), 단일 조회는 값만 출력 = Note 2322033
     if(args[0]==='check'){
       if(!isFile(rp(pf))){ap(`sappfpar: profile ${pf} not found`,'er');return;}
-      apl([`==   Checking profile:     ${pf}`,'==   SAP Release 793','==   SAP Patch 100','==   System ID 390 (AMD/Intel x86_64 with Linux)','',
+      apl([`==   Checking profile:     ${pf}`,'==   SAP Release 793','==   SAP Patch '+(typeof kInst().exe==='number'?kInst().exe:KP_OLD),'==   System ID 390 (AMD/Intel x86_64 with Linux)','',
         '***********************************************************','* Parameters *','***********************************************************','',
         '***********************************************************','* Memory Space Requirements Estimated *','***********************************************************',
         ' Shared memory....................:      8214 MB',' ..in pool 10       40 MB,    0% used',' ..in pool 40      168 MB,    0% used',' ..not in pool:    7998 MB',
@@ -3884,6 +4243,11 @@ const CMDS={
     if(!args.includes('-version')&&!args.includes('--version')&&!args.includes('-V')){
       ap('usage: disp+work -version | -V','wa');return;
     }
+    // 어느 디렉터리의 disp+work 인가: 경로로 실행했으면 그 디렉터리, 아니면 PATH 맨 앞의 인스턴스 디렉터리
+    const kdir=activeServer==='ap1'&&_invokedPath?kreal(fsParent(_invokedPath)):null;
+    const lev=(kdir&&kdirs[kdir]?kdirs[kdir]:kInst()).exe;
+    if(typeof lev!=='number'){ap('bash: '+(_invokedPath?'./':'')+'disp+work: cannot execute binary file: Exec format error','er');ap('(실행 파일이 온전하지 않습니다 — 압축 해제가 중간에 끊긴 커널)','mu');setRc(126);return;}
+    const kv=KVER[lev]||KVER[KP_NEW];
     // 블록 구성: Note 2293782(753) 의 실제 출력 — 793 의 블록은 Note 에 없어 같은 구성에 값만 맞춤. 'compiled on' 형식: KBA 3032720
     apl([
       '--------------------',
@@ -3895,10 +4259,10 @@ const CMDS={
       'compiled on                   Linux GNU SLES-15 x86_64 cc10.2.1 use-pr220929 for linuxx86_64',
       'compiled for                  64 BIT',
       'compilation mode              UNICODE',
-      'compile time                  Jan 15 2024 03:22:41',
+      'compile time                  '+kv.ct,
       'update level                  0',
-      'patch number                  100',
-      'source id                     0.100',
+      'patch number                  '+lev,
+      'source id                     0.'+lev,
       'RKS compatibility level       0',
     ]);
   },
@@ -4217,7 +4581,7 @@ const CMDS={
       else{
         const inst=apInst();
         if(activeServer==='ap1')ap(` Inst Info : S4H - 01 - ${HOST} - 793, patch 100, changelist 2190214`);
-        ap(` Inst Info : S4H - ${inst.nr} - ${HOST} - 793, patch 100, changelist 2190214`);
+        {const l=typeof kInst().exe==='number'?kInst().exe:KP_OLD;ap(` Inst Info : S4H - ${inst.nr} - ${HOST} - 793, patch ${l}, changelist ${(KVER[l]||KVER[KP_OLD]).cl}`);}
       }
     }else if(func==='ListDatabases'){
       const up=dbAvail();
@@ -4457,6 +4821,147 @@ const FAULT_CMDS={
   hanasvc: {where:'DB1',title:'HANA indexserver 기동 실패 (데이터 볼륨 파일 권한)',hint:'DB 탭: GetProcessList 의 RED, indexserver 트레이스 → 원인 파일 chown 후 재기동',on:()=>faults.hanaSvcFail,set:v=>{_hsfCauseFixed=false;setFault('hanaSvcFail',v);}},
   startsrv:{where:'AP1',title:'sapstartsrv 다운 — sapcontrol 접속 거부',hint:'NIECONN_REFUSED, ps 에 sapstartsrv 없음 → sapcontrol -nr 00 -function StartService S4H',on:()=>faults.startsrvDown,set:v=>setFault('startsrvDown',v)},
 };
+
+/* ───────────────────────────────────────────
+   파일 조작 (cp / mv / mkdir / rm) — 쓰기 가능한 영역 안에서만 동작 (04-core.js fsCanWrite)
+─────────────────────────────────────────── */
+Object.assign(CMDS,{
+  cp(args){_fsTransfer('cp',args,false);},
+  mv(args){_fsTransfer('mv',args,true);},
+  mkdir(args){
+    const par=args.includes('-p')||args.includes('--parents');
+    const ops=args.filter(a=>!a.startsWith('-'));
+    if(!ops.length){ap('mkdir: missing operand','er');return;}
+    for(const o of ops){
+      const t=kreal(rp(o));
+      if(fsExists(t)){if(!(par&&FS[t]))ap(`mkdir: cannot create directory '${o}': File exists`,'er');continue;}
+      // -p: 없는 상위 디렉터리부터 차례로
+      const chain=[];let c=t;
+      while(!FS[c]&&c!=='/'){chain.unshift(c);c=fsParent(c);}
+      if(chain.length>1&&!par){ap(`mkdir: cannot create directory '${o}': No such file or directory`,'er');continue;}
+      if(!fsCanWrite(chain[0])){_fsDenied('mkdir','cannot create directory',o);return;}
+      chain.forEach(d=>fsMkdir(d));
+    }
+  },
+  rm(args){
+    const flags=args.filter(a=>/^-[a-zA-Z]+$/.test(a)).join(''), rec=/[rR]/.test(flags), force=/f/.test(flags);
+    const ops=args.filter(a=>!/^-[a-zA-Z]+$/.test(a));
+    if(!ops.length){if(!force)ap('rm: missing operand','er');return;}
+    for(const o of ops){
+      const g=fsGlob(o);
+      if(g.nomatch||g.paths.some(p=>!fsExists(p))){if(!force)ap(`rm: cannot remove '${o}': No such file or directory`,'er');continue;}
+      for(const p of g.paths.map(kreal)){
+        if(FS[p]&&!rec){ap(`rm: cannot remove '${o}': Is a directory`,'er');continue;}
+        if(!fsCanWrite(p)){_fsDenied('rm','cannot remove',g.all?p:o);return;}
+        fsRemove(p);
+      }
+      // 커널 디렉터리를 'dir/*' 로 비웠다
+      if(g.all&&kdirs[g.all]){kdirs[g.all]={exe:null,db:null};kernelChanged(g.all);}
+    }
+  },
+});
+
+/* ───────────────────────────────────────────
+   SAP 커널 패치 (AP1) — SAPCAR / saproot.sh / sapcpe / kernel(시뮬레이터 전용)
+   절차: SAP Note 19466 §4.2 (패치를 임시 디렉터리에 풀기 → SAP 시스템과 sapstartsrv 정지 → 커널 디렉터리 백업
+         → 풀어 둔 파일을 커널 디렉터리(/usr/sap/<SID>/SYS/exe/run → /sapmnt/<SID>/exe/<uc|nuc>/<플랫폼>)로 복사 → 기동, sapcpe 가 인스턴스 디렉터리로 복사)
+   SAPEXE.SAR(DB 독립) + SAPEXEDB.SAR(DB 의존)를 둘 다 적용해야 커널 전체가 갱신된다 (Note 19466 §3.1)
+─────────────────────────────────────────── */
+Object.assign(CMDS,{
+  SAPCAR(args){
+    if(activeTab!=='ap'){ap('bash: SAPCAR: command not found','er');return;}
+    const mode=args.find(a=>/^-[a-zA-Z]+$/.test(a)&&/[xt]/.test(a)&&/f/.test(a));
+    if(!mode){
+      apl(['usage: SAPCAR -xvf <archive>.SAR [-R <대상 디렉터리>]   압축 해제 (기본 대상: 현재 디렉터리)',
+           '       SAPCAR -tvf <archive>.SAR                        내용 목록'],'wa');
+      return;
+    }
+    const arcArg=args[args.indexOf(mode)+1], ri=args.indexOf('-R'), dirArg=ri>=0?args[ri+1]:'';
+    if(!arcArg){ap('SAPCAR: no archive name given','er');return;}
+    const arc=rp(arcArg), info=_sarInfo(fsBase(arc));
+    if(!isFile(arc)){ap(`SAPCAR: could not open archive ${arcArg} (error 28). No such file or directory`,'er');return;}
+    if(!info){ap(`SAPCAR: ${arcArg} is not a SAPCAR archive`,'er');return;}
+    const files=K_FILES[info.part], v=KVER[info.level]||KVER[KP_NEW];
+    // 형식: KBA 3446056 — 'SAPCAR: processing archive <경로> (version 2.01)' / 'x <파일>' / 'SAPCAR: N file(s) extracted'. (-tvf 목록 행·오류 문구는 Note 에 없어 추정)
+    ap(`SAPCAR: processing archive ${arcArg} (version 2.01)`);
+    if(mode.includes('t')){
+      files.forEach(f=>ap(`${/\.(mf|lst)$/.test(f)?'-rw-r--r--':'-rwxr-xr-x'}  ${String(([...f].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%9973,7)+211)*4096).padStart(11)}    ${v.ct.slice(4,6).trim().padStart(2)} ${v.ct.slice(0,3)} ${v.ct.slice(7,11)} ${v.ct.slice(12,17)} ${f}`));
+      ap('(시뮬레이터: 실제 아카이브에는 수백 개의 파일이 있습니다 — 여기서는 실습에 쓰는 파일만 보입니다)','mu');
+      return;
+    }
+    const dir=kreal(dirArg?rp(dirArg):cwd);
+    if(!FS[dir]){ap(`SAPCAR: could not change to directory ${dirArg} (error 28). No such file or directory`,'er');return;}
+    if(!fsCanWrite(dir+'/x')){
+      ap(`SAPCAR: could not open for writing ${files[0]} (error 28). Permission denied`,'er');
+      ap('(시뮬레이터: 압축은 /tmp, 홈 디렉터리, 커널 디렉터리(/sapmnt/S4H/exe/…), /sapmnt/S4H/kernel_patch 아래에만 풀 수 있습니다. 인스턴스 디렉터리(D00/exe)는 기동 때 sapcpe 가 채웁니다)','mu');
+      return;
+    }
+    const verbose=mode.includes('v');
+    files.forEach(f=>{_fsAddEntry(dir+'/'+f);if(verbose)ap('x '+f);});
+    const k=kdirs[dir]={...(kdirs[dir]||{exe:null,db:null})};
+    k[info.part]=info.level;
+    const rootWas=kRootDone;
+    kernelChanged(dir);
+    if(info.part==='db')kRootDone=rootWas;   // setuid 대상(icmbnd·sapuxuserchk)은 SAPEXE 쪽 — DB 부분만 풀면 다시 할 필요 없다
+    _stateChanged();
+    ap(`SAPCAR: ${files.length} file(s) extracted`);
+    if(dir===KDIR_CENTRAL){
+      if(sapOn||ascsOn)ap('(실행 중인 프로세스는 인스턴스 디렉터리의 사본으로 돌고 있어 계속 옛 커널입니다 — 재기동해야 sapcpe 가 새 파일을 복사합니다. 그 전에는 다른 애플리케이션 서버를 기동하지 마세요: Note 2350788)','mu');
+      if(info.part==='exe')ap('(커널 디렉터리의 파일이 바뀌었습니다 — root 로 ./saproot.sh S4H 를 실행해 권한을 다시 맞추세요)','mu');
+    }
+  },
+
+  // saproot.sh <SID> — 커널 디렉터리에서 root 로 실행. setuid 가 필요한 파일(icmbnd·sapuxuserchk 등)의 소유자·권한을 맞춘다
+  'saproot.sh'(args){
+    if(activeServer!=='ap1'){ap('bash: saproot.sh: command not found','er');return;}
+    // <sid>adm 은 PATH(…/SYS/exe/run)로 찾지만, root 의 PATH 에는 없어 경로(./saproot.sh)로 실행해야 한다
+    const dir=_invokedPath?kreal(fsParent(_invokedPath)):user==='root'?null:KDIR_CENTRAL;
+    if(!dir||!kdirs[dir]){ap('bash: saproot.sh: command not found','er');ap('(saproot.sh 는 커널 디렉터리 안에서 ./saproot.sh <SID> 로 실행합니다)','mu');return;}
+    if(user!=='root'){ap('saproot.sh: must be run as root','er');ap('(su - root 후 커널 디렉터리에서 ./saproot.sh S4H)','mu');setRc(1);return;}
+    if((args[0]||'').toUpperCase()!=='S4H'){ap('usage: ./saproot.sh <SAPSID>','wa');setRc(1);return;}
+    // icmbnd.new → icmbnd 복사 후 소유자·권한 설정 (KBA 3170377). 출력 문구는 Note 에 없어 추정
+    if(FS[dir].includes('icmbnd.new'))_fsAddEntry(dir+'/icmbnd');
+    K_SUID.filter(f=>FS[dir].includes(f)).forEach(f=>ap(`Preparing ${dir===KDIR_CENTRAL?KDIR_RUN:dir}/${f} ...`));
+    ap('done');
+    if(dir===KDIR_CENTRAL){kRootDone=true;_stateChanged();}
+  },
+
+  // sapcpe pf=<프로파일> — 중앙 디렉터리의 실행 파일을 인스턴스 디렉터리로 복사 (평소에는 인스턴스 기동 때 자동 실행)
+  sapcpe(args){
+    if(activeServer!=='ap1'){ap('bash: sapcpe: command not found','er');return;}
+    if(!args.some(a=>/^pf=/.test(a))){ap('usage: sapcpe pf=<instance profile>','wa');return;}
+    if(sapOn){ap('(시뮬레이터: 인스턴스가 실행 중입니다 — 실행 중인 파일은 덮어쓸 수 없으므로 정지한 뒤 실행하세요)','wa');setRc(1);return;}
+    const ok=sapcpeRun();
+    FILES_AP[_WORK+'/sapcpe.log'].split('\n').forEach(l=>ap(l,/ERROR/.test(l)?'er':''));
+    _stateChanged();
+    if(!ok)setRc(1);
+  },
+
+  // kernel — 시뮬레이터 전용: 커널 패치 실습 상태 보기 / 초기화
+  kernel(args){
+    if(activeTab!=='ap'){ap('(kernel 명령은 AP 서버 탭에서 사용합니다)','wa');return;}
+    const sub=(args[0]||'status').toLowerCase();
+    const lv=k=>!k?'(디렉터리 없음)':`SAPEXE ${k.exe===null?'없음':k.exe==='partial'?'불완전':'patch '+k.exe} / SAPEXEDB ${k.db===null?'없음':k.db==='partial'?'불완전':'patch '+k.db}`;
+    if(sub==='reset'){
+      kernelReset();_stateChanged();
+      ap('(커널 패치 실습 상태를 처음으로 되돌렸습니다 — 커널 patch 100, 만들거나 지운 파일 복원)','su');return;
+    }
+    if(sub==='break'){
+      kdirs[KDIR_CENTRAL]={exe:'partial',db:(kdirs[KDIR_CENTRAL]||{}).db??KP_OLD};
+      if(!FS_AP[KDIR_CENTRAL]){ap('(중앙 커널 디렉터리가 없습니다 — kernel reset 후 다시 시도)','wa');return;}
+      kernelChanged(KDIR_CENTRAL);_stateChanged();
+      ap('(장애 주입: 중앙 커널 디렉터리의 압축 해제가 중간에 끊긴 상태로 만들었습니다 — 다음 기동이 실패합니다)','wa');return;
+    }
+    if(sub!=='status'){ap('사용법: kernel [status|reset|break]','wa');return;}
+    apl(['커널 패치 실습 상태 (시뮬레이터 전용 — 실제 시스템에는 없는 명령)',
+      `  중앙 디렉터리   ${KDIR_CENTRAL}`,`                  ${lv(kdirs[KDIR_CENTRAL])}`,
+      `  인스턴스 디렉터리 ${KDIR_INST}`,`                  ${lv(kdirs[KDIR_INST])}`,
+      `  saproot.sh 적용  ${kRootDone?'예':'아니오 — root 로 ./saproot.sh S4H 필요'}`,
+      `  sapuxuserchk     ${kSux.own&&kSux.suid?'root 소유 + s-bit (정상)':'s-bit 없음 — 인스턴스 디렉터리에서 chown root:sapsys → chmod u+s,o-rwx (Note 927637)'}`,
+      `  D00 상태         ${ap1On?'기동 중 (기동할 때 복사된 인스턴스 디렉터리의 커널로 실행)':'정지'}`,
+      ...Object.keys(kdirs).filter(d=>d!==KDIR_CENTRAL&&d!==KDIR_INST).map(d=>`  그 밖의 커널 사본  ${d} — ${lv(kdirs[d])}`)],'in');
+  },
+});
 /* ───────────────────────────────────────────
    QuizStorage — localStorage 영구 저장
 ─────────────────────────────────────────── */
@@ -4533,6 +5038,7 @@ const QuizEngine={
       if(q.initialState.diskFull!==undefined)diskFullSim=q.initialState.diskFull;
       if(q.initialState.memLow!==undefined)memLowSim=q.initialState.memLow;
       (q.initialState.faults||[]).forEach(f=>{if(f in faults)faults[f]=true;});
+      if(q.initialState.kernel)kernelSetup(q.initialState.kernel);   // 커널 패치 실습의 시작 상태
       if(typeof syncSrConfig==='function')syncSrConfig();
     }
     _syncActiveFlags();
@@ -4823,7 +5329,7 @@ const QuizUI={
 };
 
 /* ───────────────────────────────────────────
-   QUIZZES — 100개 시나리오 데이터 (단일 90 + HA 전용 10)
+   QUIZZES — 105개 시나리오 데이터 (단일 95 + HA 전용 10)
 ─────────────────────────────────────────── */
 const QUIZZES=[
   // ── A. SAP 기동/정지 ──────────────────────────
@@ -5960,6 +6466,103 @@ const QUIZZES=[
     freeform:{description:'AP 서버의 네트워크 구성을 확인하고 DB 서버(s4hdb01)의 SQL 포트 30015 까지 연결되는지 점검하세요.',goalState:{},hint:'ip a → ip r → grep s4hdb01 /etc/hosts → ping -c 3 s4hdb01 → telnet s4hdb01 30015'},
     explain:'연결 문제는 아래 계층부터 확인합니다: 내 IP·경로(ip a, ip r) → 이름 해석(/etc/hosts, DNS) → 도달성(ping) → 포트(telnet). ping 이 돼도 포트가 닫혀 있으면 서비스는 안 되고, 반대로 ping 이 막혀 있어도 포트는 열려 있을 수 있습니다.\nSAP 은 호스트 이름으로 통신하므로 /etc/hosts 와 DNS 의 내용이 서버마다 일치하는지가 특히 중요합니다.',
   },
+  /* ═══════════════════════════════════════════
+     T. 커널 패치 — SAP 커널(ABAP) 패치 절차: 확인 → 풀기 → 정지 → 백업 → 교체 → 권한 → 기동 → 검증 (Note 19466)
+  ═══════════════════════════════════════════ */
+  {
+    id:'T001',title:'커널 패치 레벨 확인',category:'T. 커널 패치',difficulty:'초급',tab:'ap',
+    description:'패치 전에 지금 커널이 몇 번 패치인지, 내려받은 아카이브가 무엇인지 확인합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① 현재 커널의 릴리스와 패치 번호를 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'kernel release 793, patch number 100 입니다.'},
+      {instruction:'② 인스턴스가 쓰는 실행 파일별 버전을 조회하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'disp+work·gwrd·icman(SAPEXE)과 R3trans·tp(SAPEXEDB) 모두 patch 100 입니다.'},
+      {instruction:'③ 커널 디렉터리(중앙)로 이동하세요.',expect:{type:'cmd',pattern:/^(cdexe|cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?)$/},hint:'cdexe',feedback:'/usr/sap/S4H/SYS/exe/run — 실제 위치는 /sapmnt/S4H/exe/uc/linuxx86_64 (NFS) 입니다.'},
+      {instruction:'④ 커널 매니페스트에서 패치 번호를 찾으세요.',expect:{type:'cmd',pattern:/^(cat|grep\s+.+)\s+\S*sapmanifest\.mf$/},hint:'grep patch sapmanifest.mf',feedback:'kernel patch number: 100 — 디렉터리에 들어 있는 커널의 레벨입니다.'},
+      {instruction:'⑤ 내려받아 둔 패치 아카이브를 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+(-\w+\s+)?\/sapmnt\/S4H\/kernel_patch\/?$/},hint:'ls -l /sapmnt/S4H/kernel_patch',feedback:'SAPEXE_200-…SAR(DB 독립)와 SAPEXEDB_200-…SAR(DB 의존) — 이름의 200 이 패치 레벨입니다.'},
+      {instruction:'⑥ DB 의존 아카이브에 무엇이 들어 있는지 풀지 말고 목록만 보세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-t\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR$/},hint:'SAPCAR -tvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR',feedback:'R3trans, tp, dbhdbslib.so — DB 와 직접 통신하는 도구와 라이브러리입니다.'},
+    ],
+    freeform:{description:'현재 커널의 패치 레벨을 확인하고, /sapmnt/S4H/kernel_patch 의 아카이브가 어떤 레벨인지 살펴보세요.',goalState:{},hint:'disp+work -version → sapcontrol -nr 00 -function GetVersionInfo → cdexe → grep patch sapmanifest.mf → SAPCAR -tvf <SAR>'},
+    explain:'커널은 두 아카이브로 나뉩니다 — SAPEXE.SAR(DB 와 무관한 실행 파일)와 SAPEXEDB.SAR(DB 종류별 파일). 커널을 온전히 바꾸려면 둘을 같은 레벨로 함께 적용해야 합니다(Note 19466).\n패치 레벨은 100·200·300 이 SP Stack Kernel, 그 사이 번호가 핫픽스입니다. 실행 파일은 중앙 디렉터리(DIR_CT_RUN)에 두고, 인스턴스는 기동할 때 자기 디렉터리(DIR_EXECUTABLE)로 복사한 사본으로 돕니다.',
+  },
+  {
+    id:'T002',title:'커널 패치 적용 (patch 100 → 200)',category:'T. 커널 패치',difficulty:'고급',tab:'ap',
+    description:'아카이브를 임시 디렉터리에 풀고, 시스템을 내린 뒤 커널 디렉터리를 백업·교체하고 다시 기동합니다.',
+    initialState:{sapOn:true,dbOn:true},
+    steps:[
+      {instruction:'① 패치를 풀 임시 디렉터리를 만드세요.',expect:{type:'cmd',pattern:/^mkdir\s+(-p\s+)?\/tmp\/k200\/?$/},hint:'mkdir /tmp/k200',feedback:'/tmp/k200 을 만들었습니다.'},
+      {instruction:'② DB 독립 아카이브(SAPEXE)를 임시 디렉터리에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXE_200-70007807\.SAR\s+-R\s+\/tmp\/k200\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXE_200-70007807.SAR -R /tmp/k200',feedback:'disp+work 등 DB 독립 파일이 풀렸습니다.'},
+      {instruction:'③ DB 의존 아카이브(SAPEXEDB)도 같은 곳에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR\s+-R\s+\/tmp\/k200\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR -R /tmp/k200',feedback:'R3trans·tp·dbhdbslib.so 가 풀렸습니다. 이제 커널 전체가 준비됐습니다.'},
+      {instruction:'④ SAP 시스템 전체를 정지하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StopSystem/i},hint:'sapcontrol -nr 00 -function StopSystem',feedback:'정지 요청이 접수되었습니다.'},
+      {instruction:'⑤ 정지가 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:false},hint:'정지가 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 정지했습니다.'},
+      {instruction:'⑥ 인스턴스 서비스(sapstartsrv)도 내리세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StopService/i},hint:'sapcontrol -nr 00 -function StopService',feedback:'sapstartsrv 가 종료되었습니다.'},
+      {instruction:'⑦ 지금의 커널 디렉터리를 통째로 백업하세요. (-p: 권한·시각 유지, -r: 디렉터리째)',expect:{type:'cmd',pattern:/^cp\s+-\w*[rRa]\w*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?\s+\/sapmnt\/S4H\/exe\/uc\/linuxx86_64_bak\/?$/},hint:'cp -pr /usr/sap/S4H/SYS/exe/run /sapmnt/S4H/exe/uc/linuxx86_64_bak',feedback:'문제가 생기면 이 백업으로 되돌릴 수 있습니다.'},
+      {instruction:'⑧ 풀어 둔 새 커널 파일을 커널 디렉터리로 복사하세요.',expect:{type:'cmd',pattern:/^cp\s+(-\w+\s+)?\/tmp\/k200\/\*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cp -p /tmp/k200/* /usr/sap/S4H/SYS/exe/run',feedback:'중앙 커널 디렉터리가 patch 200 이 되었습니다.'},
+      {instruction:'⑨ 권한 정리는 root 로 합니다. root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'⑩ 커널 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑪ saproot.sh 로 setuid 가 필요한 파일의 소유자·권한을 맞추세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'icmbnd·sapuxuserchk 가 root 소유 + s-bit 으로 바뀌었습니다.'},
+      {instruction:'⑫ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+      {instruction:'⑬ sapstartsrv 를 다시 띄우세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StartService\s+S4H/i},hint:'sapcontrol -nr 00 -function StartService S4H',feedback:'sapstartsrv 가 응답합니다.'},
+      {instruction:'⑭ SAP 시스템 전체를 기동하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+StartSystem/i},hint:'sapcontrol -nr 00 -function StartSystem',feedback:'기동 요청이 접수되었습니다. 기동 때 sapcpe 가 새 커널을 인스턴스 디렉터리로 복사합니다.'},
+      {instruction:'⑮ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑯ 새 패치 레벨로 올라갔는지 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'patch number 200 — 패치가 적용되었습니다.'},
+    ],
+    freeform:{description:'/sapmnt/S4H/kernel_patch 의 SAPEXE·SAPEXEDB(patch 200)를 적용하세요.\n백업을 남기고, saproot.sh 를 실행하고, 기동 후 인스턴스가 patch 200 으로 도는 것이 목표입니다.',goalState:{'kernel.inst':200,'kernel.instDb':200,'kernel.root':true,sapOn:true},hint:'SAPCAR -xvf 두 아카이브 → StopSystem · StopService → cp -pr 로 백업 → 새 파일 복사 → root 로 ./saproot.sh S4H → StartService S4H · StartSystem → disp+work -version'},
+    explain:'절차(Note 19466): 패치를 임시 디렉터리에 푼다 → SAP 시스템과 sapstartsrv 를 내린다 → 커널 디렉터리를 백업한다 → 새 파일을 커널 디렉터리에 넣는다 → 기동한다. 기동할 때 sapcpe 가 중앙 디렉터리에서 인스턴스 디렉터리로 복사합니다(프로파일의 Execute_00 줄).\n그래서 파일을 넣은 직후에는 중앙 디렉터리만 patch 200 이고, 재기동해야 인스턴스가 새 커널로 돕니다. DB 는 내릴 필요가 없습니다.\nsaproot.sh 를 빠뜨리면 어떻게 되는지는 T005 에서 다룹니다.',
+  },
+  {
+    id:'T003',title:'한쪽만 적용된 커널 바로잡기',category:'T. 커널 패치',difficulty:'중급',tab:'ap',
+    description:'SAPEXE 만 적용하고 SAPEXEDB 를 빠뜨린 상태입니다. 버전 정보에서 불일치를 찾아 바로잡습니다.',
+    initialState:{sapOn:true,dbOn:true,kernel:{central:{exe:200,db:100},inst:{exe:200,db:100},root:true,sux:true}},
+    steps:[
+      {instruction:'① 실행 파일별 버전을 조회해 레벨이 다른 파일을 찾으세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'disp+work 는 patch 200 인데 R3trans·tp 는 patch 100 — DB 의존 부분(SAPEXEDB)이 빠졌습니다.'},
+      {instruction:'② 빠진 DB 의존 아카이브를 커널 디렉터리에 푸세요.',expect:{type:'cmd',pattern:/^SAPCAR\s+-x\w*f\w*\s+\S*SAPEXEDB_200-70007806\.SAR\s+-R\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'SAPCAR -xvf /sapmnt/S4H/kernel_patch/SAPEXEDB_200-70007806.SAR -R /usr/sap/S4H/SYS/exe/run',feedback:'중앙 디렉터리는 맞춰졌습니다. 실행 중인 인스턴스는 아직 옛 사본을 쓰고 있습니다.'},
+      {instruction:'③ 인스턴스를 정지하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Stop$/i},hint:'sapcontrol -nr 00 -function Stop',feedback:'정지 요청이 접수되었습니다.'},
+      {instruction:'④ 정지가 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:false},hint:'정지가 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 정지했습니다.'},
+      {instruction:'⑤ 인스턴스를 기동하세요. (sapcpe 가 새 파일을 복사합니다)',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 요청이 접수되었습니다.'},
+      {instruction:'⑥ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑦ 모든 파일이 같은 레벨인지 다시 확인하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+GetVersionInfo/i},hint:'sapcontrol -nr 00 -function GetVersionInfo',feedback:'R3trans·tp 도 patch 200 — 커널이 일관된 상태가 되었습니다.'},
+    ],
+    freeform:{description:'커널이 한쪽(SAPEXE)만 patch 200 입니다. 빠진 SAPEXEDB 를 적용하고 재기동해 모든 실행 파일을 같은 레벨로 맞추세요.',goalState:{'kernel.consistent':true,'kernel.instDb':200,sapOn:true},hint:'GetVersionInfo 로 확인 → SAPCAR -xvf SAPEXEDB…SAR -R /usr/sap/S4H/SYS/exe/run → Stop → Start → GetVersionInfo'},
+    explain:'SAPEXE 와 SAPEXEDB 는 한 벌입니다. 다운로드 화면에서도 "#DATABASE INDEPENDENT" 와 DB 별 디렉터리에 따로 있어 한쪽을 빠뜨리기 쉽습니다(Note 19466: 두 디렉터리 모두에서 받아야 커널 전체가 갱신된다).\n중앙 디렉터리는 시스템이 돌고 있어도 바꿀 수 있습니다 — 실행 중인 프로세스는 인스턴스 디렉터리의 사본을 쓰기 때문입니다. 대신 재기동 전에는 다른 애플리케이션 서버를 새로 띄우면 안 됩니다(Note 2350788).',
+  },
+  {
+    id:'T004',title:'실패한 커널 패치 롤백',category:'T. 커널 패치',difficulty:'고급',tab:'ap',
+    description:'압축 해제가 중간에 끊겨 커널 디렉터리가 깨졌고 인스턴스가 뜨지 않습니다. 백업으로 되돌립니다.',
+    initialState:{sapOn:false,dbOn:true,kernel:{backup:true,central:{exe:'partial',db:100},root:false}},
+    steps:[
+      {instruction:'① 인스턴스를 기동해 보세요. (실패할 것입니다)',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 실패 — 커널 실행 파일이 온전하지 않습니다.'},
+      {instruction:'② 패치 전에 남겨 둔 백업이 있는지 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+(-\w+\s+)?\/sapmnt\/S4H\/exe\/uc\/?$/},hint:'ls /sapmnt/S4H/exe/uc',feedback:'linuxx86_64_bak — 패치 전 커널의 백업입니다.'},
+      {instruction:'③ 깨진 커널 디렉터리의 내용을 비우세요.',expect:{type:'cmd',pattern:/^rm\s+-\w*r\w*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/\*$/},hint:'rm -rf /usr/sap/S4H/SYS/exe/run/*',feedback:'커널 디렉터리를 비웠습니다.'},
+      {instruction:'④ 백업의 파일을 커널 디렉터리로 되돌리세요.',expect:{type:'cmd',pattern:/^cp\s+(-\w+\s+)?\/sapmnt\/S4H\/exe\/uc\/linuxx86_64_bak\/\*\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cp -p /sapmnt/S4H/exe/uc/linuxx86_64_bak/* /usr/sap/S4H/SYS/exe/run',feedback:'패치 전 커널(patch 100)로 되돌렸습니다.'},
+      {instruction:'⑤ 커널 파일을 바꿨으니 권한을 다시 맞춥니다. root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'⑥ 커널 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑦ saproot.sh 를 실행하세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'소유자·권한을 다시 맞췄습니다.'},
+      {instruction:'⑧ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+      {instruction:'⑨ 인스턴스를 다시 기동하세요.',expect:{type:'cmd',pattern:/sapcontrol\s+-nr\s+00\s+-function\s+Start$/i},hint:'sapcontrol -nr 00 -function Start',feedback:'기동 요청이 접수되었습니다.'},
+      {instruction:'⑩ 기동이 끝날 때까지 기다리세요.',expect:{type:'state',key:'sapOn',value:true},hint:'기동이 끝나면 자동으로 넘어갑니다.',feedback:'인스턴스가 기동했습니다.'},
+      {instruction:'⑪ 어느 패치 레벨로 돌아왔는지 확인하세요.',expect:{type:'cmd',pattern:/^disp\+work\s+(-version|--version|-V)$/},hint:'disp+work -version',feedback:'patch number 100 — 패치 전 상태로 복구되었습니다.'},
+    ],
+    freeform:{description:'커널 디렉터리가 깨져 D00 이 기동하지 않습니다. /sapmnt/S4H/exe/uc/linuxx86_64_bak 백업으로 되돌리고 인스턴스를 기동하세요.',goalState:{sapOn:true,'kernel.inst':100,'kernel.instDb':100},hint:'rm -rf /usr/sap/S4H/SYS/exe/run/* → cp -p …/linuxx86_64_bak/* /usr/sap/S4H/SYS/exe/run → root 로 ./saproot.sh S4H → sapcontrol -nr 00 -function Start'},
+    explain:'백업이 없으면 롤백도 없습니다. 그래서 절차에 "커널 디렉터리 백업"이 들어 있습니다(Note 19466: 새 패치에 문제가 생기면 언제든 옛 커널로 돌아갈 수 있도록).\n되돌릴 때도 순서는 같습니다 — 커널 디렉터리를 바꾼다 → 권한을 맞춘다 → 기동한다. 기동할 때 sapcpe 가 인스턴스 디렉터리를 다시 맞춥니다.\n(시뮬레이터: "압축 해제가 끊긴 커널"의 증상은 교육용으로 구성한 것입니다.)',
+  },
+  {
+    id:'T005',title:'saproot.sh 를 빠뜨린 패치 — sapuxuserchk 권한 복구',category:'T. 커널 패치',difficulty:'중급',tab:'ap',
+    description:'커널 디렉터리에 saproot.sh 를 실행하지 않고 기동해, 인스턴스의 sapuxuserchk 가 root 소유·s-bit 을 잃었습니다.',
+    initialState:{sapOn:true,dbOn:true,kernel:{central:{exe:200,db:200},inst:{exe:200,db:200},root:false,sux:false}},
+    steps:[
+      {instruction:'① 인스턴스 디렉터리의 sapuxuserchk 권한을 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+-\w*l\w*\s+\/usr\/sap\/S4H\/D00\/exe\/sapuxuserchk$/},hint:'ls -l /usr/sap/S4H/D00/exe/sapuxuserchk',feedback:'-rwxr-xr-x s4hadm sapsys — root 소유도 s-bit 도 아닙니다.'},
+      {instruction:'② root 로 전환하세요.',expect:{type:'cmd',pattern:/^su\s+-\s+root$/},hint:'su - root',feedback:'root 로 전환되었습니다.'},
+      {instruction:'③ 인스턴스의 실행 파일 디렉터리로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+\/usr\/sap\/S4H\/D00\/exe\/?$/},hint:'cd /usr/sap/S4H/D00/exe',feedback:'D00 의 exe 디렉터리입니다.'},
+      {instruction:'④ 소유자를 root, 그룹을 sapsys 로 바꾸세요.',expect:{type:'cmd',pattern:/^chown\s+root:sapsys\s+sapuxuserchk$/},hint:'chown root:sapsys sapuxuserchk',feedback:'소유자가 root 가 되었습니다.'},
+      {instruction:'⑤ s-bit 을 켜고 그 밖의 사용자 권한을 없애세요.',expect:{type:'cmd',pattern:/^chmod\s+(u\+s,o-rwx|4750)\s+sapuxuserchk$/},hint:'chmod u+s,o-rwx sapuxuserchk',feedback:'s-bit 이 설정되었습니다.'},
+      {instruction:'⑥ 권한이 바뀌었는지 확인하세요.',expect:{type:'cmd',pattern:/^ls\s+-\w*l\w*\s+(\/usr\/sap\/S4H\/D00\/exe\/)?sapuxuserchk$/},hint:'ls -l sapuxuserchk',feedback:'-rwsr-x--- root sapsys — 정상입니다.'},
+      {instruction:'⑦ 원인도 없앱니다. 커널 디렉터리(중앙)로 이동하세요.',expect:{type:'cmd',pattern:/^cd\s+(\/usr\/sap\/S4H\/SYS\/exe\/(run|uc\/linuxx86_64)|\/sapmnt\/S4H\/exe\/uc\/linuxx86_64)\/?$/},hint:'cd /usr/sap/S4H/SYS/exe/run',feedback:'커널 디렉터리입니다.'},
+      {instruction:'⑧ 빠뜨렸던 saproot.sh 를 실행하세요.',expect:{type:'cmd',pattern:/^\.\/saproot\.sh\s+S4H$/},hint:'./saproot.sh S4H',feedback:'중앙 디렉터리의 파일도 root 소유 + s-bit 이 되었습니다. 다음 기동 때 sapcpe 가 덮어쓰지 않습니다.'},
+      {instruction:'⑨ root 에서 빠져나오세요.',expect:{type:'cmd',pattern:/^(exit|su\s+-\s+s4hadm)$/},hint:'exit',feedback:'s4hadm 으로 돌아왔습니다.'},
+    ],
+    freeform:{description:'/usr/sap/S4H/D00/exe/sapuxuserchk 가 s4hadm 소유에 s-bit 이 없습니다. root 소유 + s-bit(-rwsr-x---)으로 되돌리고,\n커널 디렉터리에도 saproot.sh 를 실행해 다시 덮어써지지 않게 하세요.',goalState:{'kernel.sux':true,'kernel.root':true},hint:'su - root → cd /usr/sap/S4H/D00/exe → chown root:sapsys sapuxuserchk → chmod u+s,o-rwx sapuxuserchk → cd /usr/sap/S4H/SYS/exe/run → ./saproot.sh S4H'},
+    explain:'sapuxuserchk 는 sapstartsrv 가 OS 사용자·비밀번호를 검사할 때 쓰는 도구라 root 소유 + s-bit 이어야 합니다. SAPEXE 전체를 교체하는 커널 패치에서는 sapcpe 가 새 sapuxuserchk 로 덮어쓰면서 이 설정이 사라질 수 있고, sapcpe 는 s-bit 을 스스로 설정하지 못합니다(Note 927637). 조치가 위의 chown root:sapsys → chmod u+s,o-rwx 입니다.\n그대로 두면 사용자·비밀번호 인증이 필요한 sapcontrol 호출이 "Invalid Credentials" 로 실패합니다.\n커널 디렉터리에 saproot.sh 를 적용해 두면 원본이 root 소유가 되어 sapcpe 가 그 파일을 건너뜁니다(work/sapcpe.log 의 WARNING — KBA 3844459). (시뮬레이터: 두 문서를 이어 붙여 구성한 동작입니다.)',
+  },
 ];
 
 /* ───────────────────────────────────────────
@@ -5984,6 +6587,7 @@ const QUIZ_CAT_EXPLAIN={
   'P. 종합 시나리오':'실무 점검은 한 명령으로 끝나지 않습니다. 인스턴스 상태 → 프로세스 → 로그 → OS 자원 → DB 순으로 범위를 넓혀 가며, 정상일 때의 모습을 알고 있어야 이상을 알아볼 수 있습니다.',
   'Q. HA 이중화':'HANA System Replication 에서 Secondary 는 로그를 받아 재생만 하며(읽기 허용 구성이 아니면) SQL 접속을 받지 않습니다.\n장애 시 Secondary 에서 테이크오버하고, 복구된 옛 Primary 는 sr_register 로 Secondary 로 다시 등록합니다.',
   'S. Host Agent/OS 점검':'SAP 은 OS 위에서 돌아가므로 Host Agent·파일시스템·커널 파라미터·네트워크 같은 기반이 어긋나면 SAP 쪽 증상으로 나타납니다. 평소의 정상값을 알아 두는 것이 점검의 시작입니다.',
+  'T. 커널 패치':'커널 패치는 확인 → 풀기 → 정지 → 백업 → 교체 → 권한 → 기동 → 검증 순서입니다(Note 19466). SAPEXE 와 SAPEXEDB 를 같은 레벨로 함께 적용하고, 백업을 남겨 언제든 되돌릴 수 있게 합니다.',
   'R. 장애 대응':'장애 대응은 증상 확인 → 범위 좁히기(SAP 인가, DB 인가, OS 인가) → 원인 제거 → 복구 확인 순서로 진행합니다. 트레이스에서 시각과 프로세스 번호를 맞춰 보는 것이 핵심입니다.',
 };
 /* ───────────────────────────────────────────
@@ -6408,6 +7012,10 @@ const CMD_DOC={
   cut:["cut -d<구분자> -f<목록> | cut -c<목록>","열 잘라내기. 예: cut -d: -f1,3 /etc/passwd"],
   sed:["sed [-n] 's/old/new/g' | 'Np' | 'N,Mp' | '/re/d'","행 단위 치환·선택·삭제 (자주 쓰는 구문만 지원)"],
   awk:["awk [-F 구분자] '패턴 {동작}'","필드 처리. 예: ps -ef | awk '$1==\"s4hadm\" {print $2}' / awk '{s+=$3} END{print s}'"],
+  cp:['cp [-p] [-r] <원본…> <대상>','복사 (-r 디렉터리째, -p 권한·시각 유지). 쓸 수 있는 곳: /tmp, 홈, 커널 디렉터리(/sapmnt/S4H/exe), /sapmnt/S4H/kernel_patch'],
+  mv:['mv <원본…> <대상>','이동 / 이름 바꾸기 (쓸 수 있는 곳은 cp 와 같음)'],
+  mkdir:['mkdir [-p] <디렉터리…>','디렉터리 생성 (-p 상위 디렉터리까지)'],
+  rm:['rm [-r] [-f] <경로…>','삭제 (-r 디렉터리째, -f 없는 파일 무시). 쓸 수 있는 곳 안에서만 동작'],
   chmod:['chmod <모드> <파일>','권한 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   chown:['chown <소유자[:그룹]> <파일>','소유자 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   du:['du -sh <경로> | du -h --max-depth=1 <경로>','디렉터리 사용량'],
@@ -6481,6 +7089,10 @@ const CMD_DOC={
   cdtrace:['cdtrace','HANA 트레이스 디렉터리로 이동 (/usr/sap/<SID>/HDB<NR>/<host>/trace)'],
   cdcoc:['cdcoc','HANA 사용자 설정 디렉터리로 이동 (…/global/hdb/custom/config)'],
   cdpy:['cdpy','HANA Python 지원 스크립트 디렉터리로 이동 (…/exe/python_support)'],
+  SAPCAR:['SAPCAR -xvf <아카이브>.SAR [-R <대상 디렉터리>] | SAPCAR -tvf <아카이브>.SAR','SAR 아카이브 풀기 / 목록 (커널 패치: SAPEXE + SAPEXEDB 둘 다 적용 — Note 19466)'],
+  'saproot.sh':['./saproot.sh <SID>   (root, 커널 디렉터리에서)','커널 파일을 바꾼 뒤 setuid 가 필요한 파일의 소유자·권한을 다시 맞춘다'],
+  sapcpe:['sapcpe pf=<인스턴스 프로파일>','중앙 커널 디렉터리 → 인스턴스 exe 디렉터리 복사 (평소에는 인스턴스 기동 때 자동 실행, 로그 work/sapcpe.log)'],
+  kernel:['kernel [status|reset|break]','(시뮬레이터 전용) 커널 패치 실습 상태 보기 / 처음으로 되돌리기 / 불완전한 커널 주입'],
   fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
   file:['file <경로>','파일 종류 판별 (텍스트 / 실행 파일 / 디렉터리 …)'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
@@ -6524,6 +7136,7 @@ function runOne(text,input){
   const rc=runOneRaw(text,input);
   return _cmdRc!==null?_cmdRc:rc;   // 명령이 setRc() 로 종료 코드를 직접 지정한 경우 우선
 }
+let _invokedPath=null;
 function runOneRaw(text,input){
   _errSeen=false;_cmdRc=null;
   // 명령 실행 후 퀴즈 검증 (cmd 즉시 / state 는 setSapState·setDbState 가 직접 통지 + 2초 뒤 보조 확인)
@@ -6540,8 +7153,10 @@ function runOneRaw(text,input){
 
   // 경로로 실행: /usr/sap/hostctrl/exe/saphostexec -status · ./sapcontrol …  (파일이 실제로 있을 때만)
   let viaPath=false;
+  _invokedPath=null;
   if(main.cmd.includes('/')){
     viaPath=true;
+    _invokedPath=rp(main.cmd);   // 핸들러가 '어느 디렉터리의 실행 파일인가'를 알 수 있도록 (disp+work -version, saproot.sh)
     const base=main.cmd.split('/').pop();
     if(FS[rp(main.cmd)]){ap(`bash: ${main.cmd}: Is a directory`,'er');return 126;}
     if(!isFile(rp(main.cmd))){ap(`bash: ${main.cmd}: No such file or directory`,'er');return 127;}

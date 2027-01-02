@@ -420,6 +420,10 @@ const CMD_DOC={
   cut:["cut -d<구분자> -f<목록> | cut -c<목록>","열 잘라내기. 예: cut -d: -f1,3 /etc/passwd"],
   sed:["sed [-n] 's/old/new/g' | 'Np' | 'N,Mp' | '/re/d'","행 단위 치환·선택·삭제 (자주 쓰는 구문만 지원)"],
   awk:["awk [-F 구분자] '패턴 {동작}'","필드 처리. 예: ps -ef | awk '$1==\"s4hadm\" {print $2}' / awk '{s+=$3} END{print s}'"],
+  cp:['cp [-p] [-r] <원본…> <대상>','복사 (-r 디렉터리째, -p 권한·시각 유지). 쓸 수 있는 곳: /tmp, 홈, 커널 디렉터리(/sapmnt/S4H/exe), /sapmnt/S4H/kernel_patch'],
+  mv:['mv <원본…> <대상>','이동 / 이름 바꾸기 (쓸 수 있는 곳은 cp 와 같음)'],
+  mkdir:['mkdir [-p] <디렉터리…>','디렉터리 생성 (-p 상위 디렉터리까지)'],
+  rm:['rm [-r] [-f] <경로…>','삭제 (-r 디렉터리째, -f 없는 파일 무시). 쓸 수 있는 곳 안에서만 동작'],
   chmod:['chmod <모드> <파일>','권한 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   chown:['chown <소유자[:그룹]> <파일>','소유자 변경 (시뮬레이터는 변경 내용을 표시만 함)'],
   du:['du -sh <경로> | du -h --max-depth=1 <경로>','디렉터리 사용량'],
@@ -493,6 +497,10 @@ const CMD_DOC={
   cdtrace:['cdtrace','HANA 트레이스 디렉터리로 이동 (/usr/sap/<SID>/HDB<NR>/<host>/trace)'],
   cdcoc:['cdcoc','HANA 사용자 설정 디렉터리로 이동 (…/global/hdb/custom/config)'],
   cdpy:['cdpy','HANA Python 지원 스크립트 디렉터리로 이동 (…/exe/python_support)'],
+  SAPCAR:['SAPCAR -xvf <아카이브>.SAR [-R <대상 디렉터리>] | SAPCAR -tvf <아카이브>.SAR','SAR 아카이브 풀기 / 목록 (커널 패치: SAPEXE + SAPEXEDB 둘 다 적용 — Note 19466)'],
+  'saproot.sh':['./saproot.sh <SID>   (root, 커널 디렉터리에서)','커널 파일을 바꾼 뒤 setuid 가 필요한 파일의 소유자·권한을 다시 맞춘다'],
+  sapcpe:['sapcpe pf=<인스턴스 프로파일>','중앙 커널 디렉터리 → 인스턴스 exe 디렉터리 복사 (평소에는 인스턴스 기동 때 자동 실행, 로그 work/sapcpe.log)'],
+  kernel:['kernel [status|reset|break]','(시뮬레이터 전용) 커널 패치 실습 상태 보기 / 처음으로 되돌리기 / 불완전한 커널 주입'],
   fault:['fault list | fault on <이름> | fault off <이름|all>','(시뮬레이터 전용) 장애 주입 — diskfull, memlow, wpcrash, msdown, dbdown, hanasvc, startsrv'],
   file:['file <경로>','파일 종류 판별 (텍스트 / 실행 파일 / 디렉터리 …)'],
   man:['man <명령>','명령 사용법 요약 (시뮬레이터가 지원하는 범위)'],
@@ -536,6 +544,7 @@ function runOne(text,input){
   const rc=runOneRaw(text,input);
   return _cmdRc!==null?_cmdRc:rc;   // 명령이 setRc() 로 종료 코드를 직접 지정한 경우 우선
 }
+let _invokedPath=null;
 function runOneRaw(text,input){
   _errSeen=false;_cmdRc=null;
   // 명령 실행 후 퀴즈 검증 (cmd 즉시 / state 는 setSapState·setDbState 가 직접 통지 + 2초 뒤 보조 확인)
@@ -552,8 +561,10 @@ function runOneRaw(text,input){
 
   // 경로로 실행: /usr/sap/hostctrl/exe/saphostexec -status · ./sapcontrol …  (파일이 실제로 있을 때만)
   let viaPath=false;
+  _invokedPath=null;
   if(main.cmd.includes('/')){
     viaPath=true;
+    _invokedPath=rp(main.cmd);   // 핸들러가 '어느 디렉터리의 실행 파일인가'를 알 수 있도록 (disp+work -version, saproot.sh)
     const base=main.cmd.split('/').pop();
     if(FS[rp(main.cmd)]){ap(`bash: ${main.cmd}: Is a directory`,'er');return 126;}
     if(!isFile(rp(main.cmd))){ap(`bash: ${main.cmd}: No such file or directory`,'er');return 127;}
